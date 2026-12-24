@@ -30,4 +30,4 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: yanyun-mac
-          path: mac/dist/燕云帧率延迟小助手-Mac-v1.0.zip
+          path: mac/dist/*.zip
