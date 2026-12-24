@@ -22,7 +22,7 @@
 - Mac 版不做：NVIDIA 驱动设置（Mac 无 NVIDIA）、ETW 帧时间（用 Metal HUD 替代）、注册表/电源计划/绑大核等 Windows 项、论剑对局识别（固定节点守护对局中也会切，打对局请先关）、全局热键急停
 
 ### Android（APK，自签名）
-- Release 附件：`yanyun-fps-helper-android-v1.2.apk`（约 54 KB，Android 7.0+），允许「未知来源」安装
+- Release 附件：`yanyun-fps-helper-android-v1.3.apk`（约 54 KB，Android 7.0+），允许「未知来源」安装
 - 功能：TCP 延迟测试 / 延迟悬浮窗 / DNS 测速 / Wi-Fi & 网络体检 / 公网 IP 打码 / 设备信息 / 快捷系统设置 / 导出报告 / **断线换线（VpnService）**
 - 断线换线：用系统 VPN 接口把游戏 App 的流量暂时丢弃几秒→游戏掉线→放开→自动重连（等价 Windows 版防火墙刷线的简化版）；**刷线时右上角弹悬浮小窗：显示当前延迟 + 「继续刷线」「完成」按钮，点「完成」停止并关闭小窗**；属**中风险、需用户授权 VPN、勾选确认后才能开始**（风险说明在 App 内）；不转发数据、不改游戏文件、不注入、不读内存
 - Android 不做：帧时间监测（无 root 读不到其它 App 帧事件）、修改游戏画质、自动点击/宏
