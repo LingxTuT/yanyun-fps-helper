@@ -314,6 +314,121 @@ func powerState() -> [String: Any] {
     return ["lowPower": low, "mode": mode]
 }
 
+// ---------------- 自动刷线（pf 防火墙临时拦截游戏服务器 IP） ----------------
+let kRelayDir = NSHomeDirectory() + "/Library/Application Support/YanYunHelper"
+let kRelayHelperPath = kRelayDir + "/relay_root.sh"
+let kRelayCmdPath = kRelayDir + "/relay_cmd"
+let kRelayStatePath = kRelayDir + "/relay_state"
+
+let kRelayHelperScript = """
+#!/bin/bash
+# 临时刷线助手：按命令文件里的指令用 pf 锚点拦截 / 放行目标 IP；空闲 15 分钟或收到 stop 自动清理退出
+CMD="__CMD__"
+STATE="__STATE__"
+ANCHOR="com.apple.yanyun_relay"
+last_line=""
+last_active=$(date +%s)
+while true; do
+  if [ -f "$CMD" ]; then
+    line=$(head -n1 "$CMD" 2>/dev/null | tr -d '\\r')
+    if [ -n "$line" ] && [ "$line" != "$last_line" ]; then
+      last_line="$line"
+      kind=$(echo "$line" | awk '{print $1}')
+      ip=$(echo "$line" | awk '{print $2}')
+      if [ "$kind" = "block" ] && [ -n "$ip" ]; then
+        printf 'block drop quick from any to %s\\n' "$ip" | /sbin/pfctl -a "$ANCHOR" -f - >/dev/null 2>&1
+        /sbin/pfctl -E >/dev/null 2>&1
+        echo "blocked $ip" > "$STATE"
+        last_active=$(date +%s)
+      elif [ "$kind" = "unblock" ]; then
+        echo "" | /sbin/pfctl -a "$ANCHOR" -f - >/dev/null 2>&1
+        echo "unblocked" > "$STATE"
+        last_active=$(date +%s)
+      elif [ "$kind" = "stop" ]; then
+        echo "" | /sbin/pfctl -a "$ANCHOR" -f - >/dev/null 2>&1
+        echo "stopped" > "$STATE"
+        exit 0
+      fi
+    fi
+  fi
+  now=$(date +%s)
+  if [ $((now - last_active)) -gt 900 ]; then
+    echo "" | /sbin/pfctl -a "$ANCHOR" -f - >/dev/null 2>&1
+    echo "timeout" > "$STATE"
+    exit 0
+  fi
+  sleep 0.2
+done
+"""
+
+func ensureRelayFiles() {
+    let fm = FileManager.default
+    try? fm.createDirectory(atPath: kRelayDir, withIntermediateDirectories: true, attributes: nil)
+    let script = kRelayHelperScript.replacingOccurrences(of: "__CMD__", with: kRelayCmdPath).replacingOccurrences(of: "__STATE__", with: kRelayStatePath)
+    try? script.write(toFile: kRelayHelperPath, atomically: true, encoding: .utf8)
+    _ = sh("/bin/chmod 755 '\(kRelayHelperPath)'")
+    if !fm.fileExists(atPath: kRelayCmdPath) { fm.createFile(atPath: kRelayCmdPath, contents: Data()) }
+    _ = sh("/bin/chmod 666 '\(kRelayCmdPath)'")
+}
+
+func writeRelayCmd(_ s: String) {
+    try? (s + "\n").write(toFile: kRelayCmdPath, atomically: true, encoding: .utf8)
+}
+
+func findGameEndpoint() -> (ip: String, port: Int)? {
+    var pids: [String] = []
+    let pg = sh("/usr/bin/pgrep -fil 'yysls|Where Winds Meet|wwm' 2>/dev/null")
+    for line in pg.split(separator: "\n") {
+        let s = String(line).trimmingCharacters(in: .whitespaces)
+        if let first = s.split(separator: " ").first { pids.append(String(first)) }
+    }
+    var counts: [String: Int] = [:]
+    var map: [String: (String, Int)] = [:]
+    for pid in pids {
+        let out = sh("/usr/sbin/lsof -nP -a -p \(pid) -i 2>/dev/null")
+        for line in out.split(separator: "\n") {
+            guard let arrow = line.range(of: "->") else { continue }
+            let rest = String(line[arrow.upperBound...]).trimmingCharacters(in: .whitespaces)
+            let tok = rest.split(separator: " ").first.map(String.init) ?? rest
+            let parts = tok.split(separator: ":")
+            guard parts.count == 2, let p = Int(parts[1]) else { continue }
+            let ip = String(parts[0])
+            if ip.contains("[") || ip.contains(":") { continue }
+            if ip == "127.0.0.1" || ip.hasPrefix("10.") || ip.hasPrefix("192.168.") || ip.hasPrefix("172.16.") || ip.hasPrefix("172.17.") || ip.hasPrefix("172.18.") || ip.hasPrefix("172.19.") || ip.hasPrefix("172.2") || ip.hasPrefix("172.3") || ip.hasPrefix("169.254.") { continue }
+            if p == 443 || p == 80 || p == 53 { continue }
+            let k = "\(ip):\(p)"
+            counts[k] = (counts[k] ?? 0) + 1
+            map[k] = (ip, p)
+        }
+    }
+    guard let best = counts.sorted(by: { $0.value > $1.value }).first else { return nil }
+    return map[best.key]
+}
+
+func tcpingAvg(host: String, port: Int, count: Int) -> Double {
+    var ok: [Double] = []
+    for i in 0..<max(1, count) {
+        if let ms = tcpPingOnce(host: host, port: port, timeoutMs: 800) { ok.append(ms) }
+        if i < count - 1 { usleep(80_000) }
+    }
+    if ok.isEmpty { return -1 }
+    return ((ok.reduce(0, +) / Double(ok.count)) * 10).rounded() / 10
+}
+
+func netOptimizeState() -> [String: Any] {
+    var d: [String: Any] = [:]
+    let aw = sh("/sbin/ifconfig awdl0 2>/dev/null")
+    d["awdl"] = aw.isEmpty ? "不存在" : (aw.contains("status: active") ? "已启用" : "已关闭")
+    let px = sh("/usr/sbin/scutil --proxy 2>/dev/null")
+    var on = false
+    for line in px.split(separator: "\n") {
+        let s = line.trimmingCharacters(in: .whitespaces)
+        if (s.hasPrefix("HTTPEnable") || s.hasPrefix("HTTPSEnable") || s.hasPrefix("SOCKSEnable")) && s.hasSuffix(": 1") { on = true }
+    }
+    d["proxy"] = on ? "已启用（建议关掉）" : "未启用"
+    return d
+}
+
 // ---------------- 浮层（悬浮延迟窗） ----------------
 final class OverlayPanel: NSPanel {
     override var canBecomeKey: Bool { return false }
@@ -347,7 +462,7 @@ final class OverlayView: NSView {
 }
 
 // ---------------- App 主体 ----------------
-final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNavigationDelegate {
+final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNavigationDelegate, WKUIDelegate {
     var window: NSWindow!
     var web: WKWebView!
     var overlay: OverlayPanel?
@@ -355,6 +470,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
     var overlayTimer: Timer?
     var overlayHost = "223.5.5.5"
     var overlayPort = 443
+    var relayRunning = false
+    var relayStop = false
+    var relayThread: Thread?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.regular)
@@ -365,6 +483,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
         cfg.userContentController = ucc
         web = WKWebView(frame: .zero, configuration: cfg)
         web.navigationDelegate = self
+        web.uiDelegate = self
         web.setValue(false, forKey: "drawsBackground")
         let rect = NSRect(x: 0, y: 0, width: 1180, height: 800)
         window = NSWindow(contentRect: rect, styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
@@ -382,6 +501,34 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { return true }
+
+    func applicationWillTerminate(_ notification: Notification) {
+        relayStop = true
+        writeRelayCmd("stop")
+    }
+
+    // ---------- JS alert / confirm 原生弹框 ----------
+    func webView(_ webView: WKWebView, runJavaScriptAlertPanelWithMessage message: String, initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping () -> Void) {
+        let al = NSAlert()
+        al.messageText = kAppTitle
+        al.informativeText = message
+        al.addButton(withTitle: "好")
+        if let w = window { al.beginSheetModal(for: w) { _ in completionHandler() } } else { al.runModal(); completionHandler() }
+    }
+
+    func webView(_ webView: WKWebView, runJavaScriptConfirmPanelWithMessage message: String, initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping (Bool) -> Void) {
+        let al = NSAlert()
+        al.messageText = "请确认"
+        al.informativeText = message
+        al.addButton(withTitle: "我已知晓，继续")
+        al.addButton(withTitle: "取消")
+        if let w = window {
+            al.beginSheetModal(for: w) { r in completionHandler(r == .alertFirstButtonReturn) }
+        } else {
+            let r = al.runModal()
+            completionHandler(r == .alertFirstButtonReturn)
+        }
+    }
 
     func buildMenu() {
         let main = NSMenu()
@@ -456,9 +603,108 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
             send(cb, jsonStr(["ok": true]))
         case "saveReport":
             saveReport(body["text"] as? String ?? "", cb)
+        case "relayStart":
+            let bs = body["blockSec"] as? Int ?? 4
+            let gs = body["gapSec"] as? Int ?? 12
+            let rd = body["rounds"] as? Int ?? 1
+            var sm = 0.0
+            if let v = body["stopMs"] as? Double { sm = v } else if let v = body["stopMs"] as? Int { sm = Double(v) }
+            let mh = body["host"] as? String ?? ""
+            let mp = body["port"] as? Int ?? 0
+            beginRelay(blockSec: bs, gapSec: gs, rounds: rd, stopMs: sm, manualHost: mh, manualPort: mp)
+            send(cb, jsonStr(["ok": true]))
+        case "relayStop":
+            relayStop = true
+            writeRelayCmd("stop")
+            send(cb, jsonStr(["ok": true]))
+        case "findGame":
+            if let e = findGameEndpoint() { send(cb, jsonStr(["ok": true, "ip": e.ip, "port": e.port])) } else { send(cb, jsonStr(["ok": false])) }
+        case "flushDns":
+            adminShell("/usr/bin/dscacheutil -flushcache 2>/dev/null; /usr/bin/killall -HUP mDNSResponder 2>/dev/null; echo ok") { ok, out in self.send(cb, jsonStr(["ok": ok, "msg": out])) }
+        case "awdl":
+            let on = body["on"] as? Bool ?? false
+            adminShell(on ? "/sbin/ifconfig awdl0 up 2>&1; echo ok" : "/sbin/ifconfig awdl0 down 2>&1; echo ok") { ok, out in self.send(cb, jsonStr(["ok": ok, "msg": out])) }
+        case "proxyOff":
+            adminShell("/usr/sbin/networksetup -setwebproxystate Wi-Fi off 2>&1; /usr/sbin/networksetup -setsecurewebproxystate Wi-Fi off 2>&1; /usr/sbin/networksetup -setsocksfirewallproxystate Wi-Fi off 2>&1; echo ok") { ok, out in self.send(cb, jsonStr(["ok": ok, "msg": out])) }
+        case "netState":
+            send(cb, jsonStr(netOptimizeState()))
         default:
             break
         }
+    }
+
+    // ---------- 自动刷线 ----------
+    func emitRelay(_ d: [String: Any]) {
+        let js = "window.__event && window.__event('relay', \(jsonStr(d)))"
+        DispatchQueue.main.async {
+            self.web.evaluateJavaScript(js, completionHandler: nil)
+        }
+    }
+
+    func beginRelay(blockSec: Int, gapSec: Int, rounds: Int, stopMs: Double, manualHost: String, manualPort: Int) {
+        if relayRunning { emitRelay(["type": "log", "msg": "已经在刷线中"]); return }
+        let mh = manualHost.trimmingCharacters(in: .whitespaces)
+        if mh.isEmpty && findGameEndpoint() == nil {
+            emitRelay(["type": "log", "msg": "没找到游戏线路连接：请先进入游戏到角色界面（游戏需在运行），或在下面手填游戏服务器 IP:端口"])
+            emitRelay(["type": "done"])
+            return
+        }
+        ensureRelayFiles()
+        emitRelay(["type": "phase", "phase": "starting", "round": 0])
+        let cmd = "nohup /bin/bash '\(kRelayHelperPath)' >/dev/null 2>&1 & echo started"
+        adminShell(cmd) { ok, _ in
+            if !ok {
+                self.emitRelay(["type": "log", "msg": "未获得管理员授权：需要输入一次开机密码来创建临时拦截规则"])
+                self.emitRelay(["type": "done"])
+                return
+            }
+            self.relayStop = false
+            self.relayRunning = true
+            let th = Thread { self.relayLoop(blockSec: blockSec, gapSec: gapSec, rounds: rounds, stopMs: stopMs, manualHost: mh, manualPort: manualPort) }
+            th.start()
+            self.relayThread = th
+        }
+    }
+
+    func relayLoop(blockSec: Int, gapSec: Int, rounds: Int, stopMs: Double, manualHost: String, manualPort: Int) {
+        var n = 0
+        var best = -1.0
+        while !relayStop {
+            if rounds > 0 && n >= rounds { break }
+            n += 1
+            var ep: (ip: String, port: Int)? = nil
+            if !manualHost.isEmpty { ep = (manualHost, manualPort > 0 ? manualPort : 21308) } else { ep = findGameEndpoint() }
+            guard let first = ep else {
+                emitRelay(["type": "log", "msg": "第 \(n) 轮：找不到游戏线路连接，停止"])
+                break
+            }
+            emitRelay(["type": "phase", "phase": "measuring", "round": n, "ip": first.ip, "port": first.port])
+            let before = tcpingAvg(host: first.ip, port: first.port, count: 4)
+            emitRelay(["type": "measure", "round": n, "ip": first.ip, "port": first.port, "ms": before])
+            writeRelayCmd("block \(first.ip)")
+            emitRelay(["type": "phase", "phase": "blocking", "round": n, "ip": first.ip, "sec": blockSec])
+            for _ in 0..<(blockSec * 10) { if relayStop { break }; usleep(100_000) }
+            writeRelayCmd("unblock")
+            if relayStop { break }
+            emitRelay(["type": "phase", "phase": "wait", "round": n, "sec": gapSec])
+            for _ in 0..<(gapSec * 10) { if relayStop { break }; usleep(100_000) }
+            if relayStop { break }
+            var ep2: (ip: String, port: Int)? = nil
+            if !manualHost.isEmpty { ep2 = (manualHost, manualPort > 0 ? manualPort : 21308) } else { ep2 = findGameEndpoint() }
+            let nip = ep2?.ip ?? first.ip
+            let nport = ep2?.port ?? first.port
+            let after = tcpingAvg(host: nip, port: nport, count: 4)
+            let changed = (ep2 != nil && ep2!.ip != first.ip)
+            if after > 0 && (best < 0 || after < best) { best = after }
+            emitRelay(["type": "result", "round": n, "ip": nip, "port": nport, "after": after, "best": best, "changed": changed])
+            if stopMs > 0 && after > 0 && after <= stopMs {
+                emitRelay(["type": "log", "msg": "达到达标延迟 \(after) ms ≤ \(Int(stopMs)) ms，自动停止"])
+                break
+            }
+        }
+        writeRelayCmd("stop")
+        relayRunning = false
+        emitRelay(["type": "done"])
     }
 
     func send(_ cb: String, _ json: String) {
