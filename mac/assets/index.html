@@ -75,6 +75,7 @@ canvas{width:100%;height:56px;display:block;margin-top:8px;}
     <div class="brand"><div class="logo">⚡</div><div><div class="btitle">燕云帧率延迟小助手</div><div class="bsub">macOS · 本地运行</div></div></div>
     <div class="nav">
       <div class="nav-i on" data-p="p-test"><span>⚡</span>测延迟</div>
+      <div class="nav-i" data-p="p-relay"><span>🔁</span>自动刷线</div>
       <div class="nav-i" data-p="p-check"><span>🩺</span>体检</div>
       <div class="nav-i" data-p="p-opt"><span>🛠</span>优化 / 工具</div>
       <div class="nav-i" data-p="p-about"><span>ℹ</span>说明</div>
@@ -123,6 +124,51 @@ canvas{width:100%;height:56px;display:block;margin-top:8px;}
           <button class="btn ghost" id="btnOvOn">开启悬浮窗</button>
           <button class="btn ghost" id="btnOvOff">关闭悬浮窗</button>
         </div>
+      </div>
+    </section>
+
+    <!-- ===== 自动刷线 ===== -->
+    <section class="page" id="p-relay">
+      <h1>自动刷线</h1>
+      <p class="pdesc">原理：读取燕云当前连的服务器 IP → 用 macOS 自带 pf 防火墙<b>临时拦截</b>该 IP 几秒让游戏掉线 → 解除拦截 → 游戏自动重连到新线路 → 测一下新线路延迟，循环。与 Windows 版「防火墙拦截 + 断线」是同一思路。</p>
+
+      <div class="risk" style="border-color:rgba(255,180,84,.45);background:rgba(255,180,84,.07);color:#e6c38f">
+        <b>⚠ 风险提示（由你自己决定是否使用）：</b><br>
+        ① 会<b>主动断开游戏连接</b>：副本 / 战斗 / 交易中可能掉线或损失，请在大厅或安全区使用；<br>
+        ② 频繁断线重连是否被游戏判为异常，由游戏官方解释（与 Windows 版相同）；<br>
+        ③ 需要输入<b>一次开机密码</b>（系统弹窗）来启动临时规则助手；停止、退出 App 或空闲 15 分钟会自动清除防火墙规则；<br>
+        ④ 它不是改游戏、不是外挂：只是本地防火墙临时丢包，不改游戏文件、不注入、不读内存；<br>
+        ⑤ 若系统开了第三方防火墙/代理（Little Snitch、加速器等），拦截效果可能受影响。
+      </div>
+
+      <div class="card">
+        <h3>当前游戏线路 <button class="mini" id="btnFindGame">读取当前游戏线路</button></h3>
+        <div class="kv"><div class="kvr"><span class="k">游戏线路</span><span class="v" id="gameLine">点右上角按钮读取（需游戏在运行并已进入角色）</span></div></div>
+        <div class="row" style="margin-top:10px">
+          <label class="f" style="flex:1">手填服务器 IP（可选，自动找不到时用）<input id="relayHost" type="text" placeholder="留空 = 自动从游戏连接里找" spellcheck="false"></label>
+          <label class="f" style="width:86px">端口<input id="relayPort" type="number" placeholder="21308"></label>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3>刷线参数</h3>
+        <div class="row">
+          <label class="f" style="width:110px">断线秒数<input id="rBlock" type="number" value="4"></label>
+          <label class="f" style="width:110px">重连等待（秒）<input id="rGap" type="number" value="12"></label>
+          <label class="f" style="width:110px">轮数（0=一直刷）<input id="rRounds" type="number" value="0"></label>
+          <label class="f" style="width:140px">达标延迟 ms（0=不自动停）<input id="rStop" type="number" value="0"></label>
+        </div>
+        <div class="row" style="margin-top:12px">
+          <button class="btn" id="btnRelayGo">开始自动刷线</button>
+          <button class="btn ghost" id="btnRelayStop">停止刷线</button>
+        </div>
+        <div class="gsub" id="relayPhase" style="margin-top:10px">状态：空闲</div>
+        <div class="row" style="margin-top:6px;gap:26px">
+          <span class="muted">本轮测速 <b id="relayNow" class="acc" style="font-size:16px">--</b> ms</span>
+          <span class="muted">历史最低 <b id="relayBest" class="ok" style="font-size:16px">--</b> ms</span>
+          <span class="muted">已刷 <b id="relayCnt" style="font-size:16px">0</b> 轮</span>
+        </div>
+        <div id="relayLog" style="margin-top:10px;max-height:180px;overflow-y:auto;font-family:Consolas,monospace;font-size:12px;line-height:1.8;color:var(--mut)"></div>
       </div>
     </section>
 
@@ -196,9 +242,24 @@ canvas{width:100%;height:56px;display:block;margin-top:8px;}
         <div class="muted">Mac 上改 Wi-Fi、刷新率（ProMotion 120Hz）、低电量模式这些都在「系统设置」里；这里直接帮你跳过去，少找几步。</div>
       </div>
 
+      <div class="card">
+        <h3>网络优化（需要一次系统密码）<button class="mini" id="btnNetStateRefresh">刷新状态</button></h3>
+        <div class="kv">
+          <div class="kvr"><span class="k">AWDL 无线通道（AirDrop/接力）</span><span class="v" id="stAwdl">--</span></div>
+          <div class="kvr"><span class="k">系统代理</span><span class="v" id="stProxy">--</span></div>
+        </div>
+        <div class="tools" style="margin-top:10px">
+          <button class="btn ghost sm" id="btnFlushDns" title="低风险：只清本地 DNS 解析缓存">刷新 DNS 缓存</button>
+          <button class="btn ghost sm" id="btnAwdlOff" title="中风险：关闭后隔空投送/接力/随航暂时不可用，可点右边一键恢复">关闭 AWDL（降无线抖动）</button>
+          <button class="btn ghost sm" id="btnAwdlOn">恢复 AWDL</button>
+          <button class="btn ghost sm" id="btnProxyOff" title="中风险：会切断正在走系统代理的程序网络">关闭系统代理</button>
+        </div>
+        <div class="muted" style="margin-top:4px">· <b>刷新 DNS 缓存</b>：清掉旧解析记录，低风险。<br>· <b>关闭 AWDL</b>：AirDrop / 接力 / 随航用的 Wi-Fi 旁路，关了可减少无线延迟抖动；副作用是隔空投送 / 接力 / 随航暂时用不了，可一键恢复。<br>· <b>关闭系统代理</b>：会切断正在走代理的程序网络（开着加速器 / 代理时先确认）。DNS 测速与「设为系统 DNS」在「体检」页。</div>
+      </div>
+
       <div class="risk">
-        <b>Mac 版能做的：</b>TCP 延迟测试 / 延迟悬浮窗 / DNS 测速 + 一键写系统 DNS / Wi-Fi 与网络体检 / 公网 IP（打码）/ 设备信息 / Metal HUD 帧率显示 / 电源与低电量检查 / 快捷系统设置 / 导出诊断报告。<br>
-        <b>Mac 版做不到的（不硬做，避免搞坏系统或触发风险）：</b>Windows 版那种「防火墙拦截强断刷网关线路」（macOS 没有等价接口，pf 防火墙要 root 且行为不同）；NVIDIA 驱动 3D 设置（Mac 无 NVIDIA）；注册表 / 电源计划那些 Windows 专属项；ETW 帧时间监测（改用上面的 Metal HUD 或读屏方案）；不注入游戏、不读游戏内存、不做自动点击/宏。
+        <b>Mac 版能做的：</b>自动刷线（pf 防火墙临时拦截 + 断线重连 + 测速）/ TCP 延迟测试 / 延迟悬浮窗 / DNS 测速 + 一键写系统 DNS / 刷新 DNS 缓存 / 关 AWDL / 关系统代理 / Wi-Fi 与网络体检 / 公网 IP（打码）/ 设备信息 / Metal HUD 帧率显示 / 电源与低电量检查 / 快捷系统设置 / 导出诊断报告。<br>
+        <b>Mac 版做不到的：</b>NVIDIA 驱动 3D 设置（Mac 无 NVIDIA）；注册表 / 电源计划等 Windows 专属项；ETW 帧时间监测（用 Metal HUD 替代）；不注入游戏、不读游戏内存、不做自动点击 / 宏。
       </div>
     </section>
 
@@ -250,6 +311,7 @@ function call(m, args, cb){
   try{ window.webkit.messageHandlers.native.postMessage(o); }catch(e){ if(cb && cbs[id]){ delete cbs[id]; cb({ ok:false, msg:"桥接不可用" }); } }
 }
 window.__native = function(cb, data){ var f = cbs[cb]; if(f){ delete cbs[cb]; try{ f(data); }catch(e){} } };
+window.__event = function(name, data){ if(name === 'relay'){ try{ handleRelayEvent(data); }catch(e){} } };
 
 /* ---- nav ---- */
 var navs = document.querySelectorAll(".nav-i");
@@ -259,7 +321,7 @@ for(var i = 0; i < navs.length; i++){
     var all = document.querySelectorAll(".nav-i"); for(var a = 0; a < all.length; a++) all[a].classList.toggle("on", all[a] === this);
     var pgs = document.querySelectorAll(".page"); for(var b = 0; b < pgs.length; b++) pgs[b].classList.toggle("on", pgs[b].id === p);
     if(p === "p-check") loadCheck();
-    if(p === "p-opt") refreshPower();
+    if(p === "p-opt") { refreshPower(); refreshNetOpt(); }
   };
 }
 
@@ -447,6 +509,77 @@ for(var si = 0; si < setBtns.length; si++){
 
 window.addEventListener("resize", function(){ try{ drawSpark(); }catch(e){} });
 drawSpark();
+
+/* ---------- 自动刷线 ---------- */
+function relLog(s){
+  var box = $("relayLog"); if(!box) return;
+  var d = document.createElement("div"); d.textContent = s; box.appendChild(d);
+  while(box.children.length > 120) box.removeChild(box.firstChild);
+  box.scrollTop = box.scrollHeight;
+}
+function handleRelayEvent(e){
+  if(!e) return;
+  if(e.type === 'phase'){
+    var t = "状态：启动中…";
+    if(e.phase === 'measuring') t = "第 " + e.round + " 轮 · 测当前延迟（" + e.ip + ":" + e.port + "）";
+    else if(e.phase === 'blocking') t = "第 " + e.round + " 轮 · 断线中（拦截 " + e.ip + "，" + e.sec + " 秒）…";
+    else if(e.phase === 'wait') t = "第 " + e.round + " 轮 · 等待游戏重连（" + e.sec + " 秒）…";
+    $("relayPhase").textContent = t;
+  } else if(e.type === 'measure'){
+    $("relayNow").textContent = e.ms >= 0 ? (+e.ms).toFixed(1) : "超时";
+  } else if(e.type === 'result'){
+    $("relayCnt").textContent = e.round;
+    $("relayNow").textContent = e.after >= 0 ? (+e.after).toFixed(1) : "超时";
+    if(e.best >= 0) $("relayBest").textContent = (+e.best).toFixed(1);
+    relLog("第 " + e.round + " 轮：" + e.ip + ":" + e.port + (e.changed ? "（换线了）" : "") + " → " + (e.after >= 0 ? (+e.after).toFixed(1) + " ms" : "超时") + (e.best >= 0 ? "（最低 " + (+e.best).toFixed(1) + "）" : ""));
+  } else if(e.type === 'log'){
+    relLog(e.msg);
+  } else if(e.type === 'done'){
+    $("relayPhase").textContent = "状态：已停止 / 完成";
+  }
+}
+$("btnFindGame").onclick = function(){
+  $("gameLine").textContent = "读取中…";
+  call("findGame", null, function(r){
+    if(r && r.ok){ $("gameLine").textContent = r.ip + ":" + r.port; $("relayHost").placeholder = r.ip; $("relayPort").placeholder = String(r.port); }
+    else { $("gameLine").textContent = "没读到（请确认游戏在运行并已进入角色，或在下面手填 IP）"; }
+  });
+};
+$("btnRelayGo").onclick = function(){
+  var host = ($("relayHost").value || "").trim();
+  var port = parseInt($("relayPort").value, 10) || 0;
+  var bs = Math.max(1, Math.min(30, parseInt($("rBlock").value, 10) || 4));
+  var gs = Math.max(1, Math.min(120, parseInt($("rGap").value, 10) || 12));
+  var rd = parseInt($("rRounds").value, 10); if(isNaN(rd) || rd < 0) rd = 0;
+  var sm = parseFloat($("rStop").value); if(isNaN(sm) || sm < 0) sm = 0;
+  var ok = window.confirm("自动刷线会主动断开游戏当前连接（副本/战斗/交易中可能掉线或损失，请在安全区/大厅使用），频繁重连是否被判异常由游戏官方解释。\n\n还会弹出一次系统密码框以建立临时防火墙规则（停止 / 退出 / 15 分钟空闲后自动清除）。\n\n是否继续？");
+  if(!ok) return;
+  $("relayLog").innerHTML = ""; $("relayCnt").textContent = "0"; $("relayBest").textContent = "--";
+  $("relayPhase").textContent = "状态：启动中（如弹出密码框请输入开机密码）…";
+  call("relayStart", { blockSec: bs, gapSec: gs, rounds: rd, stopMs: sm, host: host, port: port }, function(){});
+};
+$("btnRelayStop").onclick = function(){ call("relayStop", null, function(){ toast("已请求停止刷线", "ok"); }); };
+
+/* ---------- 网络优化 ---------- */
+function refreshNetOpt(){
+  call("netState", null, function(s){
+    s = s || {};
+    var a = $("stAwdl"), p = $("stProxy");
+    if(a){ a.textContent = s.awdl || "--"; a.className = "v " + (s.awdl === "已启用" ? "warn" : "ok"); }
+    if(p){ p.textContent = s.proxy || "--"; p.className = "v " + ((s.proxy || "").indexOf("已启用") >= 0 ? "warn" : "ok"); }
+  });
+}
+$("btnNetStateRefresh").onclick = function(){ refreshNetOpt(); toast("已刷新", "ok"); };
+$("btnFlushDns").onclick = function(){ call("flushDns", null, function(r){ toast(r && r.ok ? "DNS 缓存已刷新" : "操作失败（可能取消了密码）", r && r.ok ? "ok" : "warn"); }); };
+$("btnAwdlOff").onclick = function(){
+  if(!window.confirm("关闭 AWDL 能减少 Wi-Fi 延迟抖动，但副作用：隔空投送 / 接力 / 随航 / 通用剪贴板会暂时不可用（可随时点「恢复 AWDL」）。\n需要输入一次开机密码。\n\n是否关闭？")) return;
+  call("awdl", { on: false }, function(r){ toast(r && r.ok ? "已关闭 AWDL" : "操作失败", r && r.ok ? "ok" : "warn"); refreshNetOpt(); });
+};
+$("btnAwdlOn").onclick = function(){ call("awdl", { on: true }, function(r){ toast(r && r.ok ? "已恢复 AWDL" : "操作失败", r && r.ok ? "ok" : "warn"); refreshNetOpt(); }); };
+$("btnProxyOff").onclick = function(){
+  if(!window.confirm("关闭系统代理会切断当前通过代理上网的程序网络（如果你开着加速器 / 代理，请先确认）。\n需要输入一次开机密码。\n\n是否继续？")) return;
+  call("proxyOff", null, function(r){ toast(r && r.ok ? "已关闭系统代理" : "操作失败", r && r.ok ? "ok" : "warn"); refreshNetOpt(); });
+};
 </script>
 </body>
 </html>
