@@ -21,7 +21,7 @@ $keytool = Join-Path $jdk 'bin\keytool.exe'
 foreach ($f in $aapt2, $d8, $zipalign, $apksigner, $androidJar, $javac, $jar, $keytool) {
   if (-not (Test-Path $f)) { throw "缺少工具: $f" }
 }
-if (-not $Out) { $Out = Join-Path $proj 'dist\燕云帧率延迟小助手-android-v1.0.apk' }
+if (-not $Out) { $Out = Join-Path $proj 'dist\燕云帧率延迟小助手-android-v1.1.apk' }
 
 $b = Join-Path $here 'build'
 if (Test-Path $b) { Remove-Item $b -Recurse -Force }
@@ -34,7 +34,7 @@ if ($LASTEXITCODE -ne 0) { throw 'aapt2 compile failed' }
 Write-Host '[2/7] aapt2 link'
 & $aapt2 link -o (Join-Path $b 'unsigned.apk') -I $androidJar --manifest (Join-Path $here 'AndroidManifest.xml') `
   -A (Join-Path $here 'assets') (Join-Path $b 'res.zip') --java (Join-Path $b 'gen') `
-  --min-sdk-version 24 --target-sdk-version 33 --version-code 1 --version-name 1.0 --auto-add-overlay
+  --min-sdk-version 24 --target-sdk-version 33 --version-code 2 --version-name 1.1 --auto-add-overlay
 if ($LASTEXITCODE -ne 0) { throw 'aapt2 link failed' }
 
 Write-Host '[3/7] javac'
