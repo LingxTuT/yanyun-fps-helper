@@ -296,6 +296,7 @@ public class MainActivity extends Activity {
                 o.put("round", RelayVpnService.round);
                 o.put("total", RelayVpnService.roundsTotal);
                 o.put("msg", RelayVpnService.lastMsg);
+                o.put("pkg", RelayVpnService.pkgUsed);
                 return o.toString();
             } catch (Exception e) {
                 return "{}";
