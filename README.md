@@ -4,15 +4,17 @@
 
 三端系统接口不一样，能做的事不太相同，下面分开写。
 
+**Windows 版是正式版；macOS 版和 Android 版目前是测试版** —— 测试版部分功能不一定生效（不同平台系统限制不一样），正在陆续跟进。
+
 ## 下载
 
 都在 [Releases](https://github.com/LingxTuT/yanyun-fps-helper/releases) 里：
 
-| 平台 | 附件 | 运行要求 |
-|---|---|---|
-| Windows | `yanyun-fps-helper-v1.0-win-x64.zip` | Win10/11 x64，解压后运行 `燕云帧率延迟小助手.exe`（管理员） |
-| macOS | `yanyun-fps-helper-mac-v1.2.zip` | macOS 13+，Apple Silicon / Intel 通用 |
-| Android | `yanyun-fps-helper-android-v1.4.apk` | Android 7.0+，允许「未知来源」安装 |
+| 平台 | 状态 | 附件 | 运行要求 |
+|---|---|---|---|
+| Windows | **正式版** | `yanyun-fps-helper-v1.0-win-x64.zip` | Win10/11 x64，解压后运行 `燕云帧率延迟小助手.exe`（管理员） |
+| macOS | 测试版 | `yanyun-fps-helper-mac-v1.2.zip` | macOS 13+，Apple Silicon / Intel 通用 |
+| Android | 测试版 | `yanyun-fps-helper-android-v1.4.apk` | Android 7.0+，允许「未知来源」安装 |
 
 ### Mac 一键安装
 
@@ -24,7 +26,7 @@ curl -L -o /tmp/yy-mac.zip https://github.com/LingxTuT/yanyun-fps-helper/release
 
 手动装：解压后把 `.app` 拖进「应用程序」，第一次右键 → 打开。App 没做苹果公证，所以第一次要手动放行一下。
 
-## Windows 版
+## Windows 版（正式版）
 
 单 exe（约 1.2 MB），界面是本地 WebView2 页面，拷到别的电脑也能直接用。
 
@@ -48,7 +50,9 @@ curl -L -o /tmp/yy-mac.zip https://github.com/LingxTuT/yanyun-fps-helper/release
 
 **其它**：公网 IP、本机 IP、网关、DNS、代理地址默认打码，点 👁 才显示；退出时自动清掉刷线残留的防火墙规则。
 
-## macOS 版
+## macOS 版（测试版）
+
+> 测试版：部分功能不一定生效，正在跟进。
 
 Swift + WKWebView 写的原生 App，通用二进制。
 
@@ -68,7 +72,9 @@ Swift + WKWebView 写的原生 App，通用二进制。
 
 需要管理员权限的操作（刷线、改 DNS、关 AWDL 等）通过系统密码框授权；每个中风险操作有确认框写明副作用。
 
-## Android 版
+## Android 版（测试版）
+
+> 测试版：部分功能不一定生效，正在跟进。
 
 WebView 界面 + 原生桥，约 58 KB。
 
@@ -112,4 +118,6 @@ android/                        Android 版（Java + WebView 资源，aapt2/java
 
 ## 闲聊
 
-功能都是按自己玩《燕云十六声》时遇到的卡点加的，代码不复杂，用到的系统接口都在源码里。只动本机网络和系统设置，不碰游戏进程。有问题提 issue，想改代码提 PR 都行。
+功能都是按自己玩《燕云十六声》时遇到的卡点加的，代码不复杂，用到的系统接口都在源码里。只动本机网络和系统设置，不碰游戏进程。
+
+目前 **Windows 版是正式版**；**macOS 和 Android 是测试版**，系统限制不同，有些功能不一定生效，还在跟进，遇到问题欢迎提 issue。想改代码提 PR 也行。
