@@ -109,8 +109,37 @@ canvas{width:100%;height:60px;display:block;margin-top:8px;}
     </div>
   </div>
 
+  <div class="card">
+    <h3>断线换线（VpnService）<span class="tag" style="color:#ffc778;border-color:rgba(255,180,84,.45)">中风险 · 自选</span></h3>
+    <div class="muted">原理：用安卓系统自带的 VPN 接口把「燕云」的流量接管并丢掉 N 秒 → 游戏掉线；放开 → 游戏自动重连（换一条线）。等价于 Windows 版「断线刷网关线路」的简化版：只在手机本地短暂丢包，<b>不转发任何数据、不改游戏文件、不注入、不读内存、不发协议包</b>。</div>
+    <div class="risk" style="margin-top:10px;border-color:rgba(255,180,84,.4);background:rgba(255,180,84,.06);color:#e6c38f">
+      <b>⚠ 风险与限制（请你自己决定用不用）：</b><br>
+      ① 会<strong>主动断开游戏连接</strong>，副本 / 战斗 / 交易中可能掉线或损失，请在大厅或安全区使用；<br>
+      ② 频繁断线重连是否被游戏判为异常，由游戏官方解释（和 Windows 版同样已提示）；<br>
+      ③ 首次使用系统会弹「VPN 连接请求」，必须点允许；手机状态栏会出现 VPN 钥匙图标。安卓只允许同时开一个 VPN——如果你开着加速器/代理，二者会冲突；<br>
+      ④ 建议填「仅拦截的包名」只让燕云断网（其它 App 不受影响；留空 = 整机断网几秒）；<br>
+      ⑤ 这只是「断一下让游戏自己重连」：它不测新线路快不快、也不保证换到更低的线；掉线后游戏弹不弹重登看游戏自己。
+    </div>
+    <div class="row">
+      <label class="f" style="flex:1;min-width:170px">仅拦截的包名（留空=全部应用）<input id="relayPkg" type="text" placeholder="点下面自动识别" spellcheck="false"></label>
+      <label class="f" style="width:74px">断线秒<input id="relayBlock" type="number" value="4"></label>
+      <label class="f" style="width:74px">重连等待<input id="relayGap" type="number" value="12"></label>
+      <label class="f" style="width:84px">轮数(0=∞)<input id="relayRounds" type="number" value="1"></label>
+    </div>
+    <div class="row" style="margin-top:8px">
+      <button class="btn ghost sm" id="btnFindPkg">识别燕云包名</button>
+      <span class="muted" id="relayPkgHint"></span>
+    </div>
+    <label class="chk" style="display:flex;align-items:center;gap:7px;font-size:12.5px;color:#ffd7a1;margin-top:10px;cursor:pointer"><input type="checkbox" id="chkRelayRisk"> 我已知晓上面的风险，自行决定使用（不勾不能开始）</label>
+    <div class="row" style="margin-top:10px">
+      <button class="btn ghost" id="btnRelayStart" style="flex:1" disabled>开始断线换线</button>
+      <button class="btn ghost" id="btnRelayStop" style="flex:1">停止</button>
+    </div>
+    <div class="muted" id="relayState" style="margin-top:8px">状态：空闲</div>
+  </div>
+
   <div class="risk">
-    <b>说明：</b>Android 上小助手没有 root / VPN 权限时做不到 PC 版那样的「断线刷网关线路」和「ETW 帧时间监测」（那两个需要改防火墙规则 / 读其它 App 的呈现事件）。这里做的是能做的部分：TCP 延迟测试、DNS 测速、Wi-Fi / 网络体检、公网 IP、设备信息、悬浮窗实时延迟、诊断报告导出。
+    <b>说明：</b>Android 上小助手做不了 PC 版那样的「帧时间监测」（ETW，需要读其它 App 的呈现事件，无 root 拿不到）；TCP 延迟测试、DNS 测速、Wi-Fi / 网络体检、公网 IP、设备信息、悬浮窗实时延迟、诊断报告导出照常可用；断线换线用上面的 VpnService 方式做了简化版（中风险，自选）。
   </div>
 </div>
 
@@ -191,7 +220,8 @@ canvas{width:100%;height:60px;display:block;margin-top:8px;}
     <div class="muted">
       · 不能像 PC 版那样「刷线」：没有修改防火墙规则 / 强制断 TCP 连接 / 改注册表和电源计划的权限；要做得靠 VPN 拦包，风险大且不可靠，未做。<br>
       · 不能读其它 App 的帧时间 / 帧率（屏幕帧时间、GPU 帧时间、每 App 内存都受沙盒限制，要 root 或 adb 授权）；悬浮窗里的延迟是网络延迟，不是 FPS。<br>
-      · 不能改游戏内画质（游戏数据不开放）。<br><br>
+      · 不能改游戏内画质（游戏数据不开放）。<br>
+      · 【v1.1】断线换线已用 VpnService 实现简化版（接管游戏 App 流量丢包几秒→掉线→放开→重连），属中风险、需用户授权 VPN、靠用户自选，风险见「测延迟」页。<br><br>
       完全不碰游戏进程：不注入、不读游戏内存、不发游戏协议、不做自动点击 / 宏。
     </div>
   </div>
@@ -200,13 +230,15 @@ canvas{width:100%;height:60px;display:block;margin-top:8px;}
     <div class="muted">
       · 网络：测延迟、DNS、查公网 IP<br>
       · 定位：只为读取当前 Wi-Fi 名称（Android 10+ 必须）；不点「允许定位」也能用其它功能，Wi-Fi 名显示为空<br>
-      · 显示在其他应用上层：延迟悬浮窗
+      · 显示在其他应用上层：延迟悬浮窗<br>
+      · 建立 VPN 连接（仅点「开始断线换线」时）：接管本机网络流量并丢包几秒来模拟断网；不联网、不转发、不收集数据<br>
+      · 读取已安装应用列表（仅点「识别燕云包名」时）：只为找到燕云的游戏包名
     </div>
   </div>
   <div class="card">
     <h3>关于</h3>
     <div class="muted">
-      燕云帧率延迟小助手（Android 版）v1.0 · 纯本地运行，无广告，不上传任何数据。<br>
+      燕云帧率延迟小助手（Android 版）v1.1 · 纯本地运行，无广告，不上传任何数据。<br>
       与网易 / 《燕云十六声》官方无关，仅供学习交流与个人使用。<br>
       PC 版（自动刷线、百业战模式、NVIDIA 驱动设置、ETW 帧时间监测等）见 Windows 版。
     </div>
@@ -298,6 +330,42 @@ $("chipGw").onclick = function(){
 };
 $("btnOvOn").onclick = function(){ if(!B) return; var h = ($("host").value || "").trim(); if(!h){ toast("请先填目标 IP", "warn"); return; } B.startOverlay(h, parseInt($("port").value, 10) || 443); };
 $("btnOvOff").onclick = function(){ if(B) B.stopOverlay(); toast("已请求关闭悬浮窗", ""); };
+
+/* ---------- 断线换线（VpnService） ---------- */
+$("chkRelayRisk").onchange = function(){ $("btnRelayStart").disabled = !this.checked; };
+$("btnFindPkg").onclick = function(){
+  if(!B){ toast("未连接原生桥", "bad"); return; }
+  var s = "";
+  try{ s = B.gamePackage(); }catch(e){}
+  var list = (s || "").split("\n").filter(function(x){ return x.trim().length > 0; });
+  if(!list.length){ $("relayPkgHint").textContent = "没识别到（留空=全部应用断网模式，或手填包名）"; toast("没找到疑似燕云的应用，可留空", "warn"); return; }
+  var p = list[0].split("|")[0];
+  $("relayPkg").value = p;
+  var names = list.map(function(x){ var a = x.split("|"); return a[1] || a[0]; }).join("、");
+  $("relayPkgHint").textContent = "已填入：" + p + "（" + names + "）";
+  toast("已识别：" + p, "ok");
+};
+$("btnRelayStart").onclick = function(){
+  if(!B) return;
+  if(!$("chkRelayRisk").checked){ toast("请先勾选「我已知晓风险」", "warn"); return; }
+  var pkg = ($("relayPkg").value || "").trim();
+  var bs = Math.max(1, Math.min(30, parseInt($("relayBlock").value, 10) || 4));
+  var gs = Math.max(1, Math.min(120, parseInt($("relayGap").value, 10) || 12));
+  var rd = parseInt($("relayRounds").value, 10); if(isNaN(rd) || rd < 0) rd = 1;
+  B.relayStart(bs, gs, rd, pkg);
+  toast("即将弹出系统 VPN 授权弹窗，请点允许", "");
+};
+$("btnRelayStop").onclick = function(){ if(B) B.relayStop(); toast("已请求停止", ""); };
+setInterval(function(){
+  if(!B) return;
+  try{
+    var st = parseJ(B.relayState()) || {};
+    var el = $("relayState"); if(!el) return;
+    if(!st.active){ el.textContent = "状态：空闲" + (st.msg ? "（上次：" + st.msg + "）" : ""); return; }
+    var ph = st.phase === 1 ? ("断线中（第 " + st.round + (st.total > 0 ? "/" + st.total : "") + " 轮）") : (st.phase === 2 ? ("等待游戏重连…（第 " + st.round + (st.total > 0 ? "/" + st.total : "") + " 轮）") : "运行中");
+    el.textContent = "状态：" + ph;
+  }catch(e){}
+}, 800);
 
 /* ---------- 体检 ---------- */
 var showPriv = false, pubData = null, netData = null, devData = null;
