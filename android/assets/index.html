@@ -1,0 +1,415 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>燕云帧率延迟小助手</title>
+<style>
+:root{--bg:#0a0e13;--bg2:#0d1219;--card:#121821;--line:rgba(255,255,255,.08);--ink:#e8eef6;--mut:#8b98a9;--dim:#5d6a7a;--acc:#3ddc97;--acc2:#4f9cff;--warn:#ffb454;--bad:#ff5d5d;}
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent;}
+html,body{background:var(--bg);color:var(--ink);font-family:-apple-system,"Microsoft YaHei UI","Noto Sans SC",sans-serif;font-size:14px;}
+body{padding:52px 0 68px;}
+.top{position:fixed;top:0;left:0;right:0;height:52px;background:#0d1219;border-bottom:1px solid var(--line);display:flex;align-items:center;gap:10px;padding:0 16px;z-index:10;}
+.top b{font-size:15px;}
+.top .sub{margin-left:auto;font-size:11px;color:var(--dim);}
+.tabs{position:fixed;bottom:0;left:0;right:0;height:60px;background:#0d1219;border-top:1px solid var(--line);display:flex;z-index:10;}
+.tab{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:11.5px;color:var(--mut);cursor:pointer;}
+.tab .ic{font-size:17px;}
+.tab.on{color:var(--acc);}
+.page{display:none;padding:12px 12px 6px;}
+.page.on{display:block;}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:12px;}
+.card h3{font-size:13.5px;font-weight:600;margin-bottom:10px;display:flex;align-items:center;gap:8px;}
+.card h3 .mini{margin-left:auto;}
+.row{display:flex;align-items:center;gap:8px;flex-wrap:wrap;}
+input[type=text],input[type=number]{background:var(--bg2);border:1px solid var(--line);color:var(--ink);border-radius:9px;padding:9px 10px;font-size:14px;outline:none;min-width:0;}
+input:focus{border-color:rgba(61,220,151,.5);}
+label.f{display:flex;flex-direction:column;gap:4px;font-size:11.5px;color:var(--dim);flex:1;min-width:90px;}
+.btn{background:linear-gradient(180deg,#36d492,#22b478);color:#04150e;border:none;border-radius:10px;padding:11px 16px;font-size:14px;font-weight:700;cursor:pointer;font-family:inherit;}
+.btn:disabled{opacity:.45;}
+.btn.ghost{background:transparent;color:var(--ink);border:1px solid var(--line);font-weight:500;font-size:13px;padding:9px 13px;}
+.btn.sm{padding:7px 11px;font-size:12.5px;border-radius:8px;}
+.btn.warnbtn{background:rgba(255,180,84,.16);color:#ffd19a;border:1px solid rgba(255,180,84,.4);}
+.chips{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px;}
+.chip{font-size:11.5px;padding:5px 9px;border-radius:99px;background:rgba(255,255,255,.06);border:1px solid var(--line);color:var(--mut);cursor:pointer;}
+.chip:active{background:rgba(61,220,151,.15);}
+.bignum{display:flex;align-items:baseline;gap:6px;margin:10px 0 4px;font-family:Consolas,monospace;}
+.bignum b{font-size:46px;line-height:1;font-weight:700;}
+.bignum i{font-style:normal;color:var(--dim);font-size:13px;}
+.gsub{font-size:12px;color:var(--mut);min-height:18px;line-height:1.5;}
+.metrics{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;margin-top:10px;}
+.metric{background:var(--bg2);border:1px solid var(--line);border-radius:9px;padding:7px 4px;text-align:center;}
+.metric label{display:block;font-size:10px;color:var(--dim);}
+.metric b{font-family:Consolas,monospace;font-size:15px;}
+canvas{width:100%;height:60px;display:block;margin-top:8px;}
+.kv{display:flex;flex-direction:column;}
+.kvr{display:flex;gap:10px;padding:8px 0;border-bottom:1px dashed rgba(255,255,255,.06);font-size:13px;}
+.kvr:last-child{border-bottom:none;}
+.kvr .k{width:88px;color:var(--dim);flex:none;font-size:12px;}
+.kvr .v{word-break:break-all;line-height:1.45;}
+.kvr .v b{color:var(--acc);font-weight:600;}
+.muted{color:var(--dim);font-size:12px;line-height:1.7;}
+.mini{background:none;border:1px solid var(--line);color:var(--mut);border-radius:7px;padding:3px 9px;font-size:11.5px;cursor:pointer;font-family:inherit;}
+.toastbox{position:fixed;left:0;right:0;bottom:72px;display:flex;flex-direction:column;align-items:center;gap:6px;z-index:50;pointer-events:none;}
+.toast{background:#1d2836;border:1px solid rgba(255,255,255,.14);color:var(--ink);font-size:12.5px;padding:8px 14px;border-radius:99px;max-width:88vw;text-align:center;box-shadow:0 6px 18px rgba(0,0,0,.4);}
+.ok{color:var(--acc);} .warn{color:var(--warn);} .bad{color:var(--bad);}
+.dnsrow{display:flex;align-items:center;gap:8px;font-size:12.5px;padding:6px 2px;border-bottom:1px dashed rgba(255,255,255,.05);}
+.dnsrow .nm{flex:1;color:var(--mut);}
+.dnsrow .ip{font-family:Consolas,monospace;width:112px;}
+.dnsrow .ms{font-family:Consolas,monospace;font-weight:700;width:64px;text-align:right;}
+.sec{font-size:12px;color:var(--dim);margin:2px 2px 8px;}
+.tools .btn{margin:0 6px 8px 0;}
+.risk{font-size:12px;line-height:1.75;color:var(--mut);background:var(--bg2);border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin-bottom:12px;}
+.risk b{color:var(--warn);}
+.tag{display:inline-block;font-size:10.5px;padding:1px 7px;border-radius:5px;border:1px solid var(--line);color:var(--dim);margin-left:6px;}
+</style>
+</head>
+<body>
+
+<div class="top"><b>⚡ 燕云帧率延迟小助手</b><span class="sub">Android · 本地运行</span></div>
+
+<!-- ===== 测延迟 ===== -->
+<div class="page on" id="p-test">
+  <div class="card">
+    <h3>网络延迟测试（TCP 握手 RTT）</h3>
+    <div class="row">
+      <label class="f">目标 IP / 域名<input id="host" type="text" value="223.5.5.5" autocapitalize="off" autocomplete="off"></label>
+      <label class="f" style="max-width:86px">端口<input id="port" type="number" value="443"></label>
+      <label class="f" style="max-width:74px">次数<input id="cnt" type="number" value="10"></label>
+    </div>
+    <div class="chips">
+      <span class="chip" data-h="223.5.5.5" data-p="443">阿里 DNS</span>
+      <span class="chip" data-h="119.29.29.29" data-p="443">腾讯 DNS</span>
+      <span class="chip" data-h="180.76.76.76" data-p="443">百度 DNS</span>
+      <span class="chip" data-h="114.114.114.114" data-p="443">114 DNS</span>
+      <span class="chip" id="chipGw">本机网关</span>
+      <span class="chip" data-h="www.baidu.com" data-p="443">百度网页</span>
+    </div>
+    <div class="row" style="margin-top:12px">
+      <button class="btn" id="btnGo" style="flex:1">开始测延迟</button>
+    </div>
+    <div class="bignum"><b id="bigAvg">--</b><i>ms 平均</i></div>
+    <div class="gsub" id="gsub">点上面的按钮开始 —— 测的是本机到目标的 TCP 握手往返时间（和 tcping 一样，比游戏内延迟略低）</div>
+    <div class="metrics">
+      <div class="metric"><label>抖动</label><b id="mJit">--</b></div>
+      <div class="metric"><label>最低</label><b id="mMin">--</b></div>
+      <div class="metric"><label>最高</label><b id="mMax">--</b></div>
+      <div class="metric"><label>丢包</label><b id="mLoss">--</b></div>
+      <div class="metric"><label>采样</label><b id="mCnt">0</b></div>
+    </div>
+    <canvas id="spark"></canvas>
+  </div>
+
+  <div class="card">
+    <h3>延迟悬浮窗 <span class="tag">可盖在游戏上</span></h3>
+    <div class="muted" id="ovInfo">开启后会在屏幕右上角显示「延迟 xx ms」（每 3 秒刷新一次，目标用上面输入的 IP:端口）。拖动可移动，点一下悬浮文字即可关闭。首次需要授予「显示在其他应用上层」权限。</div>
+    <div class="row" style="margin-top:10px">
+      <button class="btn ghost" id="btnOvOn" style="flex:1">开启悬浮窗</button>
+      <button class="btn ghost" id="btnOvOff" style="flex:1">关闭悬浮窗</button>
+    </div>
+  </div>
+
+  <div class="risk">
+    <b>说明：</b>Android 上小助手没有 root / VPN 权限时做不到 PC 版那样的「断线刷网关线路」和「ETW 帧时间监测」（那两个需要改防火墙规则 / 读其它 App 的呈现事件）。这里做的是能做的部分：TCP 延迟测试、DNS 测速、Wi-Fi / 网络体检、公网 IP、设备信息、悬浮窗实时延迟、诊断报告导出。
+  </div>
+</div>
+
+<!-- ===== 体检 ===== -->
+<div class="page" id="p-check">
+  <div class="card">
+    <h3>网络 / Wi-Fi <button class="mini" id="btnNetRefresh">刷新</button></h3>
+    <div class="kv" id="netKv"><div class="muted">读取中…</div></div>
+    <div class="row" style="margin-top:10px">
+      <button class="btn ghost sm" id="btnLoc">允许定位权限（用于读取 Wi-Fi 名称）</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <h3>公网 IP <button class="mini" id="btnPriv">👁 显示</button></h3>
+    <div class="kv" id="pubKv"><div class="muted">读取中…</div></div>
+  </div>
+
+  <div class="card">
+    <h3>设备与系统</h3>
+    <div class="kv" id="devKv"><div class="muted">读取中…</div></div>
+  </div>
+
+  <div class="card">
+    <h3>DNS 测速 <button class="mini" id="btnDns">开始测速</button></h3>
+    <div class="row"><label class="f">要解析的域名<input id="dnsDom" type="text" value="www.baidu.com" autocapitalize="off"></label></div>
+    <div id="dnsList" style="margin-top:8px"><div class="muted">点「开始测速」：对 8 个公共 DNS 各发几次解析请求，看哪个最快。可以把系统 Wi-Fi 里的 DNS 改成最快的那个（或私有 DNS 填它的域名）。</div></div>
+  </div>
+
+  <div class="card">
+    <h3>导出</h3>
+    <button class="btn ghost" id="btnExport" style="width:100%">导出诊断报告（分享 / 保存成文本）</button>
+  </div>
+</div>
+
+<!-- ===== 工具 ===== -->
+<div class="page" id="p-tool">
+  <div class="card">
+    <h3>系统设置快捷入口</h3>
+    <div class="tools">
+      <button class="btn ghost sm" data-s="wifi">Wi-Fi 设置</button>
+      <button class="btn ghost sm" data-s="network">无线和网络</button>
+      <button class="btn ghost sm" data-s="display">显示设置</button>
+      <button class="btn ghost sm" data-s="dev">开发者选项</button>
+      <button class="btn ghost sm" data-s="battery">电池优化白名单</button>
+      <button class="btn ghost sm" data-s="app">本应用信息</button>
+    </div>
+    <div class="muted">Android 不允许普通 App 直接改系统设置（没有注册表 / 电源计划 / 防火墙接口），所以这里做成快捷跳转：先打开对应页面，再按下面建议自己点。</div>
+  </div>
+  <div class="card">
+    <h3>手游网络小建议</h3>
+    <div class="muted">
+      · 连 <b>5GHz</b> Wi-Fi（信道越空越好），信号强度尽量保持 2 格以上；<br>
+      · 能插网线 / 靠近路由器；别同时大流量下载；<br>
+      · 关了「电池优化」里的本应用和游戏，避免后台被限速 / 杀进程；<br>
+      · 在 Wi-Fi 里把 DNS 改成上面测速最快那个（或私有 DNS 填 dns.alidns.com）；<br>
+      · 游戏内画质调到 低 / 流畅、关高帧率以外的特效（详见 PC 版使用说明，思路一样）。
+    </div>
+  </div>
+</div>
+
+<!-- ===== 说明 ===== -->
+<div class="page" id="p-about">
+  <div class="card">
+    <h3>能做什么</h3>
+    <div class="muted">
+      · TCP 延迟测试（tcping）：平均 / 抖动 / 最低 / 最高 / 丢包 / 曲线<br>
+      · DNS 测速（8 个公共 DNS 的 UDP 解析耗时）<br>
+      · Wi-Fi / 网络体检：SSID、信号 RSSI、频段、信道、链路速率、本机 IP、网关、DNS、私有 DNS<br>
+      · 公网 IP + 归属地（默认打码，点 👁 才显示）<br>
+      · 设备信息：型号、Android 版本、CPU 核数、内存、分辨率、刷新率 / 最高刷新率<br>
+      · 延迟悬浮窗：盖在游戏上实时看到当前延迟<br>
+      · 系统设置快捷跳转、诊断报告导出
+    </div>
+  </div>
+  <div class="card">
+    <h3>做不到什么（Android 系统限制，无 root）</h3>
+    <div class="muted">
+      · 不能像 PC 版那样「刷线」：没有修改防火墙规则 / 强制断 TCP 连接 / 改注册表和电源计划的权限；要做得靠 VPN 拦包，风险大且不可靠，未做。<br>
+      · 不能读其它 App 的帧时间 / 帧率（屏幕帧时间、GPU 帧时间、每 App 内存都受沙盒限制，要 root 或 adb 授权）；悬浮窗里的延迟是网络延迟，不是 FPS。<br>
+      · 不能改游戏内画质（游戏数据不开放）。<br><br>
+      完全不碰游戏进程：不注入、不读游戏内存、不发游戏协议、不做自动点击 / 宏。
+    </div>
+  </div>
+  <div class="card">
+    <h3>权限用途</h3>
+    <div class="muted">
+      · 网络：测延迟、DNS、查公网 IP<br>
+      · 定位：只为读取当前 Wi-Fi 名称（Android 10+ 必须）；不点「允许定位」也能用其它功能，Wi-Fi 名显示为空<br>
+      · 显示在其他应用上层：延迟悬浮窗
+    </div>
+  </div>
+  <div class="card">
+    <h3>关于</h3>
+    <div class="muted">
+      燕云帧率延迟小助手（Android 版）v1.0 · 纯本地运行，无广告，不上传任何数据。<br>
+      与网易 / 《燕云十六声》官方无关，仅供学习交流与个人使用。<br>
+      PC 版（自动刷线、百业战模式、NVIDIA 驱动设置、ETW 帧时间监测等）见 Windows 版。
+    </div>
+  </div>
+</div>
+
+<div class="toastbox" id="toastBox"></div>
+<div class="tabs">
+  <div class="tab on" data-p="p-test"><span class="ic">⚡</span>测延迟</div>
+  <div class="tab" data-p="p-check"><span class="ic">🩺</span>体检</div>
+  <div class="tab" data-p="p-tool"><span class="ic">🧰</span>工具</div>
+  <div class="tab" data-p="p-about"><span class="ic">ℹ</span>说明</div>
+</div>
+
+<script>
+function $(id){ return document.getElementById(id); }
+function esc(s){ return String(s == null ? "" : s).replace(/[&<>"']/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
+function toast(msg, cls){
+  try{
+    var box = $("toastBox"); var d = document.createElement("div"); d.className = "toast " + (cls || ""); d.textContent = msg; box.appendChild(d);
+    setTimeout(function(){ try{ d.parentNode.removeChild(d); }catch(e){} }, 2600);
+  }catch(e){}
+}
+var cbs = {}, cbSeq = 0;
+window.__native = function(cb, data){ var f = cbs[cb]; if(f){ delete cbs[cb]; try{ f(data); }catch(e){} } };
+function nc(cb){ var id = "c" + (++cbSeq); if(cb) cbs[id] = cb; return id; }
+var B = window.Android || null;
+function parseJ(s){ try{ return typeof s === "string" ? JSON.parse(s) : s; }catch(e){ return null; } }
+
+/* ---------- tabs ---------- */
+var tabs = document.querySelectorAll(".tab");
+for(var ti = 0; ti < tabs.length; ti++){
+  tabs[ti].onclick = function(){
+    var p = this.getAttribute("data-p");
+    var all = document.querySelectorAll(".tab"); for(var i = 0; i < all.length; i++) all[i].classList.toggle("on", all[i] === this);
+    var pgs = document.querySelectorAll(".page"); for(var j = 0; j < pgs.length; j++) pgs[j].classList.toggle("on", pgs[j].id === p);
+    if(p === "p-check"){ loadCheck(); }
+    window.scrollTo(0, 0);
+  };
+}
+
+/* ---------- 测延迟 ---------- */
+var series = [];
+function drawSpark(){
+  var c = $("spark"); if(!c) return;
+  var dpr = window.devicePixelRatio || 1;
+  var w = c.clientWidth || 320, h = 60;
+  c.width = Math.floor(w * dpr); c.height = Math.floor(h * dpr);
+  var ctx = c.getContext("2d"); ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, w, h);
+  if(series.length < 2){ ctx.fillStyle = "rgba(255,255,255,.2)"; ctx.font = "11px sans-serif"; ctx.fillText("延迟曲线（每次采样一个点）", 6, h / 2 + 4); return; }
+  var mn = Math.min.apply(null, series), mx = Math.max.apply(null, series), rng = Math.max(1, mx - mn);
+  function px(i){ return 4 + (w - 8) * i / (series.length - 1); }
+  function py(v){ return 6 + (h - 12) * (1 - (v - mn) / rng); }
+  ctx.beginPath(); ctx.moveTo(px(0), py(series[0]));
+  for(var i = 1; i < series.length; i++) ctx.lineTo(px(i), py(series[i]));
+  ctx.strokeStyle = "#3ddc97"; ctx.lineWidth = 2; ctx.stroke();
+  ctx.fillStyle = "rgba(255,255,255,.35)"; ctx.font = "10px monospace"; ctx.fillText(mn.toFixed(0) + " ~ " + mx.toFixed(0) + " ms", 6, 11);
+}
+function doTest(host, port, count){
+  if(!B){ toast("未连接原生桥（请在 App 内使用）", "bad"); return; }
+  host = (host || "").trim(); if(!host){ toast("请输入目标 IP / 域名", "warn"); return; }
+  port = parseInt(port, 10) || 443; count = Math.max(1, Math.min(50, parseInt(count, 10) || 10));
+  $("btnGo").disabled = true; $("gsub").textContent = "测速中：向 " + host + ":" + port + " 连 " + count + " 次…";
+  var id = nc(function(res){
+    $("btnGo").disabled = false;
+    if(!res || !res.ok){ $("gsub").textContent = (res && res.msg) ? res.msg : "测速失败"; $("bigAvg").textContent = "--"; return; }
+    $("bigAvg").textContent = res.avg.toFixed(1);
+    $("bigAvg").className = res.avg > 80 ? "bad" : (res.avg > 40 ? "warn" : "ok");
+    $("mJit").textContent = res.jitter.toFixed(1);
+    $("mMin").textContent = res.min.toFixed(1);
+    $("mMax").textContent = res.max.toFixed(1);
+    $("mLoss").textContent = res.loss.toFixed(0) + "%";
+    $("mCnt").textContent = res.count;
+    $("gsub").textContent = "目标 " + res.host + ":" + res.port + " · 成功 " + (res.count - res.lost) + "/" + res.count + " 次";
+    series = res.curve || []; drawSpark();
+  });
+  try{ B.tcping(host, port, count, 1000, id); }catch(e){ toast("调用失败：" + e, "bad"); $("btnGo").disabled = false; }
+}
+$("btnGo").onclick = function(){ doTest($("host").value, $("port").value, $("cnt").value); };
+var chips = document.querySelectorAll(".chip[data-h]");
+for(var ci = 0; ci < chips.length; ci++){
+  chips[ci].onclick = (function(el){ return function(){ $("host").value = el.getAttribute("data-h"); $("port").value = el.getAttribute("data-p"); }; })(chips[ci]);
+}
+$("chipGw").onclick = function(){
+  if(!B) return;
+  var n = parseJ(B.netInfo()) || {};
+  if(n.gateway){ $("host").value = n.gateway; $("port").value = "80"; toast("已填入网关 " + n.gateway + ":80", ""); }
+  else toast("没读到网关地址", "warn");
+};
+$("btnOvOn").onclick = function(){ if(!B) return; var h = ($("host").value || "").trim(); if(!h){ toast("请先填目标 IP", "warn"); return; } B.startOverlay(h, parseInt($("port").value, 10) || 443); };
+$("btnOvOff").onclick = function(){ if(B) B.stopOverlay(); toast("已请求关闭悬浮窗", ""); };
+
+/* ---------- 体检 ---------- */
+var showPriv = false, pubData = null, netData = null, devData = null;
+function maskIp(s){ return String(s || "").replace(/[0-9]/g, "*"); }
+function kvRow(k, v){ return '<div class="kvr"><span class="k">' + esc(k) + '</span><span class="v">' + v + '</span></div>'; }
+function renderNet(){
+  var n = netData || {};
+  var typeMap = { wifi: "Wi-Fi", cellular: "移动数据", ethernet: "有线", vpn: "VPN", other: "其它", none: "未连接" };
+  var h = "";
+  h += kvRow("连接类型", esc(typeMap[n.type] || n.type || "--"));
+  h += kvRow("Wi-Fi 名称", n.ssid ? esc(n.ssid) : (n.locationPermission ? "未连接 / 未知" : '<span class="warn">需要定位权限</span>'));
+  if(n.type === "wifi"){
+    var rssi = n.rssi, lv = rssi >= -55 ? "强" : (rssi >= -68 ? "中" : "弱");
+    h += kvRow("信号", esc(rssi) + " dBm（" + lv + "）");
+    h += kvRow("频段 / 信道", (n.band ? esc(n.band) : "--") + " / " + (n.channel ? esc(n.channel) : "--") + (n.band === "2.4GHz" ? ' <span class="warn">建议 5GHz</span>' : ""));
+    h += kvRow("链路速率", n.linkSpeed ? esc(n.linkSpeed) + " Mbps" : "--");
+  }
+  h += kvRow("本机 IP", esc(n.localIp || "--"));
+  h += kvRow("网关", esc(n.gateway || "--"));
+  var dns = n.dns || [];
+  h += kvRow("DNS 服务器", dns.length ? esc(dns.join(", ")) : "--");
+  if(n.privateDns) h += kvRow("私有 DNS", esc(n.privateDns));
+  if(n.iface) h += kvRow("网卡", esc(n.iface));
+  $("netKv").innerHTML = h;
+}
+function renderPub(){
+  var p = pubData;
+  if(!p){ $("pubKv").innerHTML = '<div class="muted">读取中…</div>'; return; }
+  if(!p.ok){ $("pubKv").innerHTML = '<div class="muted">' + esc(p.msg || "查询失败") + '</div>'; return; }
+  var h = "";
+  h += kvRow("公网 IP", showPriv ? esc(p.ip) : esc(maskIp(p.ip)));
+  if(showPriv && p.area) h += kvRow("归属地", esc(p.area));
+  if(showPriv && p.isp) h += kvRow("运营商", esc(p.isp));
+  if(!showPriv) h += '<div class="muted" style="margin-top:6px">已打码（点右上角 👁 显示）</div>';
+  $("pubKv").innerHTML = h;
+}
+function renderDev(){
+  var d = devData || {}; var h = "";
+  h += kvRow("设备", esc(d.model || "--"));
+  h += kvRow("Android", esc(d.android || "--"));
+  h += kvRow("CPU 核心", esc(d.cores || "--") + " 核");
+  if(d.memTotal) h += kvRow("内存", (d.memAvail / 1024).toFixed(1) + " / " + (d.memTotal / 1024).toFixed(1) + " GB 可用" + (d.lowMem ? ' <span class="bad">内存紧张</span>' : ""));
+  h += kvRow("屏幕", esc(d.screen || "--") + (d.dpi ? " · " + esc(d.dpi) + " dpi" : ""));
+  h += kvRow("刷新率", esc(d.refreshRate || "--") + " Hz" + (d.maxRefreshRate ? "（最高 " + esc(d.maxRefreshRate) + " Hz）" : ""));
+  $("devKv").innerHTML = h;
+}
+var checkLoaded = false;
+function loadCheck(){
+  if(!B){ $("netKv").innerHTML = '<div class="muted">未连接原生桥（请在 App 内使用）</div>'; return; }
+  netData = parseJ(B.netInfo());
+
+  // 本地网络取网关也能测网关延迟
+  renderNet();
+  devData = parseJ(B.deviceInfo()); renderDev();
+  if(!pubData){ renderPub(); var id = nc(function(r){ pubData = r || { ok: false }; renderPub(); }); B.publicIp(id); }
+  checkLoaded = true;
+}
+$("btnNetRefresh").onclick = function(){ netData = parseJ(B.netInfo()); renderNet(); devData = parseJ(B.deviceInfo()); renderDev(); toast("已刷新", "ok"); };
+$("btnLoc").onclick = function(){ if(B) B.requestLocation(); toast("请在系统弹窗里点「允许」", ""); };
+window.__permUpdate = function(s){ var p = parseJ(s) || {}; if(p.location){ toast("定位权限已允许，点刷新即可看到 Wi-Fi 名", "ok"); netData = parseJ(B.netInfo()); renderNet(); } };
+$("btnPriv").onclick = function(){ showPriv = !showPriv; this.textContent = showPriv ? "🙈 隐藏" : "👁 显示"; renderPub(); };
+$("btnDns").onclick = function(){
+  if(!B) return;
+  $("btnDns").disabled = true;
+  $("dnsList").innerHTML = '<div class="muted">测速中（8 个 DNS × 3 次）…</div>';
+  var dom = ($("dnsDom").value || "").trim() || "www.baidu.com";
+  var id = nc(function(r){
+    $("btnDns").disabled = false;
+    if(!r || !r.ok){ $("dnsList").innerHTML = '<div class="muted">测速失败</div>'; return; }
+    var list = r.list || [];
+    list.sort(function(a, b){ if(a.ok !== b.ok) return a.ok ? -1 : 1; return (a.avg < 0 ? 9999 : a.avg) - (b.avg < 0 ? 9999 : b.avg); });
+    var h = "";
+    for(var i = 0; i < list.length; i++){
+      var e = list[i];
+      var cls = !e.ok ? "bad" : (e.avg <= 20 ? "ok" : (e.avg <= 60 ? "warn" : "bad"));
+      h += '<div class="dnsrow"><span class="nm">' + esc(e.name) + '</span><span class="ip">' + esc(e.ip) + '</span><span class="ms ' + cls + '">' + (e.ok ? e.avg.toFixed(1) + " ms" : "超时") + '</span></div>';
+    }
+    h += '<div class="muted" style="margin-top:8px">解析的域名：' + esc(r.domain) + ' · 最快的那个可以填到系统 Wi-Fi → DNS（或私有 DNS）里</div>';
+    $("dnsList").innerHTML = h;
+  });
+  B.dnsBench(dom, 3, id);
+};
+$("btnExport").onclick = function(){
+  if(!B) return;
+  var t = buildReport();
+  var id = nc(function(r){ toast("已调起分享 / 保存", "ok"); });
+  B.exportReport(t, id);
+};
+function buildReport(){
+  var lines = [];
+  lines.push("燕云帧率延迟小助手 · Android 诊断报告 " + new Date().toLocaleString());
+  var n = netData || {}; lines.push(""); lines.push("【网络】");
+  lines.push("连接类型: " + (n.type || "")); lines.push("本机IP: " + (n.localIp || "")); lines.push("网关: " + (n.gateway || "")); lines.push("DNS: " + ((n.dns || []).join(", ")));
+  if(n.type === "wifi"){ lines.push("Wi-Fi信号: " + n.rssi + " dBm"); lines.push("频段: " + n.band + " 信道: " + n.channel); lines.push("链路速率: " + n.linkSpeed + " Mbps"); }
+  var d = devData || {}; lines.push(""); lines.push("【设备】");
+  lines.push("设备: " + (d.model || "")); lines.push("系统: " + (d.android || "")); lines.push("核心: " + (d.cores || ""));
+  lines.push("内存(MB): " + (d.memAvail || "") + " / " + (d.memTotal || ""));
+  lines.push("屏幕: " + (d.screen || "") + "  刷新率: " + (d.refreshRate || "") + " Hz");
+  if(pubData && pubData.ok){ lines.push(""); lines.push("【公网】"); lines.push("IP: " + pubData.ip + " " + (pubData.area || "") + " " + (pubData.isp || "")); }
+  return lines.join("\n");
+}
+
+/* 原生回调：定位权限变化 */
+var _origNative = window.__native;
+window.__native = function(cb, data){
+  _origNative(cb, data);
+  try{
+    if(cb === "perm" && window.__permUpdate) window.__permUpdate(data);
+  }catch(e){}
+};
+window.addEventListener("resize", function(){ try{ drawSpark(); }catch(e){} });
+drawSpark();
+</script>
+</body>
+</html>
