@@ -40,6 +40,7 @@ public class RelayVpnService extends VpnService {
     public static volatile int round = 0;
     public static volatile int roundsTotal = 0;
     public static volatile String lastMsg = "";
+    public static volatile String pkgUsed = "";
 
     static final String CH = "yy_relay";
     static final int NOTI = 1002;
@@ -73,10 +74,11 @@ public class RelayVpnService extends VpnService {
             synchronized (resumeLock) { resumeLock.notifyAll(); }
             return START_NOT_STICKY;
         }
-        final int blockSec = Math.max(1, Math.min(30, intent == null ? 4 : intent.getIntExtra("blockSec", 4)));
+        final int blockSec = Math.max(1, Math.min(60, intent == null ? 8 : intent.getIntExtra("blockSec", 8)));
         final int gapSec = Math.max(1, Math.min(120, intent == null ? 12 : intent.getIntExtra("gapSec", 12)));
         final int rounds = intent == null ? 1 : Math.max(0, intent.getIntExtra("rounds", 1));
         final String pkg = intent == null ? "" : (intent.getStringExtra("pkg") == null ? "" : intent.getStringExtra("pkg"));
+        pkgUsed = pkg;
         String h = intent == null ? null : intent.getStringExtra("host");
         if (h != null && h.trim().length() > 0) host = h.trim();
         int p = intent == null ? 0 : intent.getIntExtra("port", 0);
@@ -346,6 +348,9 @@ public class RelayVpnService extends VpnService {
             b.setSession("燕云断线换线");
             b.addAddress("10.111.0.2", 30);
             b.addRoute("0.0.0.0", 0);
+            // IPv6 也要接管：手机 5G/Wi-Fi 常走 IPv6，只拦 IPv4 的话游戏 IPv6 流量会绕过隧道 → 不会掉线
+            try { b.addAddress("fd00:1:1:1::2", 64); } catch (Exception e) { }
+            try { b.addRoute("::", 0); } catch (Exception e) { }
             try { b.addDnsServer("223.5.5.5"); } catch (Exception e) { }
             b.setMtu(1500);
             if (pkg != null && pkg.length() > 0) {
