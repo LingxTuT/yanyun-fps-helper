@@ -1,0 +1,9 @@
+# 构建产物 / 本地临时文件
+dist/
+*.exe
+*.dll
+*.pdb
+*.log
+*.zip
+__pycache__/
+.vs/
