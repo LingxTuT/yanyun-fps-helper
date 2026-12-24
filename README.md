@@ -12,14 +12,14 @@
 - 也可以下载 `yanyun-fps-helper-v1.0-source.zip` 看源码 / 自己编译
 
 ### macOS（Apple Silicon / macOS 13+，通用二进制）
-- Release 附件：`yanyun-fps-helper-mac-v1.1.zip`（解压得到 `燕云帧率延迟小助手.app`）—— 见 [mac-v1.1 Release](https://github.com/LingxTuT/yanyun-fps-helper/releases/tag/mac-v1.1)（v1.0 附件在 v1.0 Release）
+- Release 附件：`yanyun-fps-helper-mac-v1.2.zip`（解压得到 `燕云帧率延迟小助手.app`）—— 见 [mac-v1.2 Release](https://github.com/LingxTuT/yanyun-fps-helper/releases/tag/mac-v1.2)（旧版附件在 mac-v1.0 / mac-v1.1 Release）
 - **傻瓜一键命令**（在「终端」里粘贴回车即可，自动下载 + 解除隔离 + 装到「应用程序」+ 打开）：
   ```bash
-  curl -L -o /tmp/yy-mac.zip https://github.com/LingxTuT/yanyun-fps-helper/releases/download/mac-v1.1/yanyun-fps-helper-mac-v1.1.zip && rm -rf /tmp/yy-mac && mkdir -p /tmp/yy-mac && unzip -oq /tmp/yy-mac.zip -d /tmp/yy-mac && xattr -dr com.apple.quarantine /tmp/yy-mac && rm -rf /Applications/燕云帧率延迟小助手.app && cp -R /tmp/yy-mac/*.app /Applications/ && open /Applications/燕云帧率延迟小助手.app
+  curl -L -o /tmp/yy-mac.zip https://github.com/LingxTuT/yanyun-fps-helper/releases/download/mac-v1.2/yanyun-fps-helper-mac-v1.2.zip && rm -rf /tmp/yy-mac && mkdir -p /tmp/yy-mac && unzip -oq /tmp/yy-mac.zip -d /tmp/yy-mac && xattr -dr com.apple.quarantine /tmp/yy-mac && rm -rf /Applications/燕云帧率延迟小助手.app && cp -R /tmp/yy-mac/*.app /Applications/ && open /Applications/燕云帧率延迟小助手.app
   ```
 - 手动：下载 zip → 解压 → `.app` 拖进「应用程序」→ 第一次右键 → 打开 → 打开（被拦就去 系统设置 → 隐私与安全性 → 仍要打开）
-- Mac 原生版功能：**自动刷线（pf 防火墙临时拦截游戏服务器 IP → 掉线 → 等重连 → 测速循环；需一次开机密码；中风险、勾选确认后使用）**、TCP 延迟测试、延迟悬浮窗（全屏也显示）、DNS 测速 + 一键写系统 DNS、**刷新 DNS 缓存 / 关闭 AWDL 无线旁路 / 关闭系统代理**、Wi-Fi 体检、公网 IP 打码、设备信息、**Metal HUD 帧率显示开关**、电源与低电量检查、快捷系统设置、导出报告
-- Mac 版不做：NVIDIA 驱动设置（Mac 无 NVIDIA）、ETW 帧时间（用 Metal HUD 替代）、注册表/电源计划等 Windows 专属项
+- Mac 原生版功能（对标 PC 版，能加的都加了）：**自动刷线**（pf 防火墙临时拦截游戏服务器 IP → 掉线 → 重连 → 测速循环；**前 N 轮最低自动停 + 达标幅度 + 停后自动锁定**；**锁定线路 / 固定节点守护**；有原生确认弹框、中风险、需一次开机密码）/ **游戏优先级守护**（yysls nice -10）/ TCP 延迟测试 / 延迟悬浮窗（全屏也显示）/ DNS 测速 + 一键写系统 DNS / 刷新 DNS 缓存 / 关 AWDL / 关系统代理 / 关 Wi-Fi IPv6 / 关 TCP 延迟确认 / 关 App Nap / 减少动态效果 / 关 Spotlight 索引 / Wi-Fi 体检 / 路由追踪 + MTU 探测 / 公网 IP 打码 / 设备信息 / Metal HUD 帧率显示 / 电源检查 / 快捷系统设置 / 导出报告
+- Mac 版不做：NVIDIA 驱动设置（Mac 无 NVIDIA）、ETW 帧时间（用 Metal HUD 替代）、注册表/电源计划/绑大核等 Windows 项、论剑对局识别（固定节点守护对局中也会切，打对局请先关）、全局热键急停
 
 ### Android（APK，自签名）
 - Release 附件：`yanyun-fps-helper-android-v1.2.apk`（约 54 KB，Android 7.0+），允许「未知来源」安装
