@@ -5,8 +5,8 @@
   <key>CFBundleName</key><string>燕云帧率延迟小助手</string>
   <key>CFBundleDisplayName</key><string>燕云帧率延迟小助手</string>
   <key>CFBundleIdentifier</key><string>com.yanyun.fpshelper.mac</string>
-  <key>CFBundleVersion</key><string>1.0</string>
-  <key>CFBundleShortVersionString</key><string>1.0</string>
+  <key>CFBundleVersion</key><string>1.2</string>
+  <key>CFBundleShortVersionString</key><string>1.2</string>
   <key>CFBundleExecutable</key><string>YYHelper</string>
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleIconFile</key><string>AppIcon</string>
