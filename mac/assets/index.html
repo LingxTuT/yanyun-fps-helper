@@ -1,0 +1,452 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>燕云帧率延迟小助手</title>
+<style>
+:root{--bg:#0a0e13;--bg2:#0d1219;--card:#121821;--line:rgba(255,255,255,.08);--ink:#e8eef6;--mut:#8b98a9;--dim:#5d6a7a;--acc:#3ddc97;--acc2:#4f9cff;--warn:#ffb454;--bad:#ff5d5d;}
+*{box-sizing:border-box;margin:0;padding:0;}
+html,body{height:100%;background:var(--bg);color:var(--ink);font-family:-apple-system,"PingFang SC","Helvetica Neue",sans-serif;font-size:13.5px;overflow:hidden;user-select:none;}
+.app{display:flex;height:100vh;}
+.side{width:200px;flex:none;background:var(--bg2);border-right:1px solid var(--line);padding:18px 12px;display:flex;flex-direction:column;gap:4px;}
+.brand{display:flex;align-items:center;gap:10px;padding:0 6px 16px;}
+.logo{width:36px;height:36px;border-radius:10px;background:linear-gradient(135deg,#1f9d6b,#2bb98a 55%,#3ddc97);display:flex;align-items:center;justify-content:center;font-size:18px;}
+.btitle{font-size:14px;font-weight:700;white-space:nowrap;}
+.bsub{font-size:10.5px;color:var(--dim);margin-top:2px;}
+.nav{display:flex;flex-direction:column;gap:4px;margin-top:4px;}
+.nav-i{display:flex;align-items:center;gap:9px;padding:9px 11px;border-radius:9px;color:var(--mut);cursor:pointer;font-size:13.5px;border:1px solid transparent;}
+.nav-i:hover{background:rgba(255,255,255,.04);color:var(--ink);}
+.nav-i.on{background:rgba(61,220,151,.1);border-color:rgba(61,220,151,.28);color:var(--ink);font-weight:600;}
+.side-foot{margin-top:auto;font-size:11px;color:var(--dim);padding:10px 6px 0;border-top:1px solid var(--line);line-height:1.7;}
+.main{flex:1;min-width:0;overflow-y:auto;padding:20px 24px 28px;}
+.page{display:none;}
+.page.on{display:block;}
+h1{font-size:19px;font-weight:700;margin-bottom:6px;}
+.pdesc{color:var(--mut);font-size:12.5px;line-height:1.7;margin-bottom:14px;max-width:900px;}
+.card{background:var(--card);border:1px solid var(--line);border-radius:13px;padding:14px 16px;margin-bottom:12px;}
+.card h3{font-size:13.5px;font-weight:600;margin-bottom:9px;display:flex;align-items:center;gap:8px;}
+.card h3 .mini{margin-left:auto;}
+.row{display:flex;align-items:center;gap:8px;flex-wrap:wrap;}
+label.f{display:flex;flex-direction:column;gap:4px;font-size:11.5px;color:var(--dim);}
+input[type=text],input[type=number]{background:var(--bg2);border:1px solid var(--line);color:var(--ink);border-radius:8px;padding:7px 9px;font-size:13.5px;outline:none;font-family:Consolas,monospace;}
+input:focus{border-color:rgba(61,220,151,.5);}
+.btn{background:linear-gradient(180deg,#36d492,#22b478);color:#04150e;border:none;border-radius:9px;padding:9px 16px;font-size:13.5px;font-weight:700;cursor:pointer;font-family:inherit;}
+.btn:disabled{opacity:.45;}
+.btn.ghost{background:transparent;color:var(--ink);border:1px solid var(--line);font-weight:500;font-size:13px;padding:8px 13px;}
+.btn.ghost:hover{border-color:rgba(255,255,255,.22);}
+.btn.sm{padding:5px 11px;font-size:12px;border-radius:7px;}
+.mini{background:none;border:1px solid var(--line);color:var(--mut);border-radius:6px;padding:2px 8px;font-size:11px;cursor:pointer;font-family:inherit;}
+.mini:hover{color:var(--ink);border-color:rgba(255,255,255,.2);}
+.chips{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px;}
+.chip{font-size:11.5px;padding:4px 9px;border-radius:99px;background:rgba(255,255,255,.06);border:1px solid var(--line);color:var(--mut);cursor:pointer;}
+.chip:hover{color:var(--ink);}
+.bignum{display:flex;align-items:baseline;gap:7px;margin:10px 0 2px;font-family:Consolas,monospace;}
+.bignum b{font-size:44px;line-height:1;font-weight:700;}
+.bignum i{font-style:normal;color:var(--dim);font-size:13px;}
+.gsub{font-size:12px;color:var(--mut);min-height:18px;line-height:1.5;}
+.metrics{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;margin-top:10px;}
+.metric{background:var(--bg2);border:1px solid var(--line);border-radius:9px;padding:8px 6px;text-align:center;}
+.metric label{display:block;font-size:10.5px;color:var(--dim);}
+.metric b{font-family:Consolas,monospace;font-size:17px;}
+canvas{width:100%;height:56px;display:block;margin-top:8px;}
+.kv{display:flex;flex-direction:column;}
+.kvr{display:flex;gap:10px;padding:6px 0;border-bottom:1px dashed rgba(255,255,255,.06);font-size:12.8px;}
+.kvr:last-child{border-bottom:none;}
+.kvr .k{width:96px;color:var(--dim);flex:none;}
+.kvr .v{word-break:break-all;line-height:1.5;user-select:text;}
+.muted{color:var(--dim);font-size:12px;line-height:1.75;}
+.dnsrow{display:flex;align-items:center;gap:8px;font-size:12.5px;padding:6px 2px;border-bottom:1px dashed rgba(255,255,255,.05);}
+.dnsrow .nm{flex:1;color:var(--mut);}
+.dnsrow .ip{font-family:Consolas,monospace;width:112px;}
+.dnsrow .ms{font-family:Consolas,monospace;font-weight:700;width:64px;text-align:right;}
+.ok{color:var(--acc);} .warn{color:var(--warn);} .bad{color:var(--bad);} .acc{color:var(--acc2);}
+.toastbox{position:fixed;right:18px;bottom:18px;display:flex;flex-direction:column;align-items:flex-end;gap:6px;z-index:99;}
+.toast{background:#1d2836;border:1px solid rgba(255,255,255,.14);font-size:12.5px;padding:9px 14px;border-radius:9px;max-width:420px;box-shadow:0 6px 18px rgba(0,0,0,.4);}
+.risk{font-size:12px;line-height:1.8;color:var(--mut);background:var(--bg2);border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin-bottom:12px;}
+.risk b{color:var(--warn);}
+.tools .btn{margin:0 8px 8px 0;}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:12px;}
+@media (max-width: 980px){ .two{grid-template-columns:1fr;} }
+</style>
+</head>
+<body>
+<div class="app">
+  <aside class="side">
+    <div class="brand"><div class="logo">⚡</div><div><div class="btitle">燕云帧率延迟小助手</div><div class="bsub">macOS · 本地运行</div></div></div>
+    <div class="nav">
+      <div class="nav-i on" data-p="p-test"><span>⚡</span>测延迟</div>
+      <div class="nav-i" data-p="p-check"><span>🩺</span>体检</div>
+      <div class="nav-i" data-p="p-opt"><span>🛠</span>优化 / 工具</div>
+      <div class="nav-i" data-p="p-about"><span>ℹ</span>说明</div>
+    </div>
+    <div class="side-foot">纯本地运行<br>无广告 · 不上传<br>与官方无关</div>
+  </aside>
+  <main class="main">
+
+    <!-- ===== 测延迟 ===== -->
+    <section class="page on" id="p-test">
+      <h1>网络延迟测试</h1>
+      <p class="pdesc">测的是本机到目标 <b>TCP 握手往返时间</b>（和 tcping 一样，比游戏内显示的延迟略低一点）。先测一下当前网络到常用目标稳不稳，再决定要不要去改 DNS / 换 Wi-Fi。</p>
+
+      <div class="card">
+        <h3>TCP 延迟测试（tcping）</h3>
+        <div class="row">
+          <label class="f" style="flex:1">目标 IP / 域名<input id="host" type="text" value="223.5.5.5" spellcheck="false"></label>
+          <label class="f" style="width:90px">端口<input id="port" type="number" value="443"></label>
+          <label class="f" style="width:80px">次数<input id="cnt" type="number" value="10"></label>
+        </div>
+        <div class="chips">
+          <span class="chip" data-h="223.5.5.5" data-p="443">阿里 DNS</span>
+          <span class="chip" data-h="119.29.29.29" data-p="443">腾讯 DNS</span>
+          <span class="chip" data-h="180.76.76.76" data-p="443">百度 DNS</span>
+          <span class="chip" data-h="114.114.114.114" data-p="443">114 DNS</span>
+          <span class="chip" id="chipGw">本机网关</span>
+          <span class="chip" data-h="www.baidu.com" data-p="443">百度网页</span>
+        </div>
+        <div class="row" style="margin-top:12px"><button class="btn" id="btnGo">开始测延迟</button></div>
+        <div class="bignum"><b id="bigAvg">--</b><i>ms 平均</i></div>
+        <div class="gsub" id="gsub">点「开始测延迟」—— 测试本机到目标的 TCP 握手耗时</div>
+        <div class="metrics">
+          <div class="metric"><label>抖动</label><b id="mJit">--</b></div>
+          <div class="metric"><label>最低</label><b id="mMin">--</b></div>
+          <div class="metric"><label>最高</label><b id="mMax">--</b></div>
+          <div class="metric"><label>丢包</label><b id="mLoss">--</b></div>
+          <div class="metric"><label>采样</label><b id="mCnt">0</b></div>
+        </div>
+        <canvas id="spark"></canvas>
+      </div>
+
+      <div class="card">
+        <h3>延迟悬浮窗 <span class="muted" style="font-weight:400">可盖在游戏上（全屏也显示）</span></h3>
+        <div class="muted">开启后屏幕右上角会出现「延迟 xx ms」，每 3 秒刷新（目标用上面输入的 IP:端口，点开启前先填好）。按住可拖动，点一下悬浮文字即可关闭。</div>
+        <div class="row" style="margin-top:10px">
+          <button class="btn ghost" id="btnOvOn">开启悬浮窗</button>
+          <button class="btn ghost" id="btnOvOff">关闭悬浮窗</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===== 体检 ===== -->
+    <section class="page" id="p-check">
+      <h1>网络与设备体检</h1>
+      <p class="pdesc">Wi-Fi / 网络 / 公网 IP / 设备一览。公网 IP 默认打码，点 👁 才显示。DNS 测速后可以一键把最快的 DNS 写进系统（会弹一次系统密码框）。</p>
+
+      <div class="two">
+        <div class="card">
+          <h3>Wi-Fi / 网络 <button class="mini" id="btnNetRefresh">刷新</button></h3>
+          <div class="kv" id="netKv"><div class="muted">读取中…</div></div>
+        </div>
+        <div class="card">
+          <h3>公网 IP <button class="mini" id="btnPriv">👁 显示</button></h3>
+          <div class="kv" id="pubKv"><div class="muted">读取中…</div></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3>设备与系统</h3>
+        <div class="kv" id="devKv"><div class="muted">读取中…</div></div>
+      </div>
+
+      <div class="card">
+        <h3>DNS 测速 <span class="muted" style="font-weight:400">哪个快就用哪个</span><button class="mini" id="btnDns">开始测速</button></h3>
+        <div class="row"><label class="f" style="flex:1;max-width:320px">要解析的域名<input id="dnsDom" type="text" value="www.baidu.com" spellcheck="false"></label></div>
+        <div id="dnsList" style="margin-top:8px"><div class="muted">点「开始测速」：对 8 个公共 DNS 各发 3 次解析请求。测完每个 DNS 右边有「设为系统 DNS」按钮（需要输入一次开机密码）。</div></div>
+      </div>
+
+      <div class="card">
+        <h3>导出</h3>
+        <div class="row"><button class="btn ghost" id="btnExport">导出诊断报告（保存到「下载」并自动定位）</button></div>
+      </div>
+    </section>
+
+    <!-- ===== 优化 / 工具 ===== -->
+    <section class="page" id="p-opt">
+      <h1>优化与工具</h1>
+      <p class="pdesc">macOS 上能安全自动做的都放这里。需要管理员权限的会弹一次系统密码框（由系统处理，小助手不保存密码）。</p>
+
+      <div class="two">
+        <div class="card">
+          <h3>游戏帧率显示（Metal HUD）</h3>
+          <div class="muted">燕云 Mac 原生版是 Metal 游戏，macOS 自带一个官方性能显示（帧率 / 帧时间 / GPU）。开启后<b>重启游戏</b>，游戏画面角落就会出现。看完可随时关掉。</div>
+          <div class="row" style="margin-top:10px">
+            <button class="btn ghost" id="btnHudOn">开启 Metal HUD</button>
+            <button class="btn ghost" id="btnHudOff">关闭 Metal HUD</button>
+            <span class="muted" id="hudState"></span>
+          </div>
+        </div>
+        <div class="card">
+          <h3>电源 / 省电</h3>
+          <div class="kv" id="pwrKv"><div class="muted">读取中…</div></div>
+          <div class="row" style="margin-top:10px">
+            <button class="btn ghost" id="btnPwrOn">关闭低电量模式 + 高性能电源</button>
+            <button class="btn ghost sm" id="btnPwrRefresh">刷新</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3>系统设置快捷入口</h3>
+        <div class="tools">
+          <button class="btn ghost sm" data-s="wifi">Wi-Fi 设置</button>
+          <button class="btn ghost sm" data-s="network">网络设置</button>
+          <button class="btn ghost sm" data-s="display">显示器（刷新率）</button>
+          <button class="btn ghost sm" data-s="battery">电池</button>
+          <button class="btn ghost sm" data-s="sys">系统设置首页</button>
+        </div>
+        <div class="muted">Mac 上改 Wi-Fi、刷新率（ProMotion 120Hz）、低电量模式这些都在「系统设置」里；这里直接帮你跳过去，少找几步。</div>
+      </div>
+
+      <div class="risk">
+        <b>Mac 版能做的：</b>TCP 延迟测试 / 延迟悬浮窗 / DNS 测速 + 一键写系统 DNS / Wi-Fi 与网络体检 / 公网 IP（打码）/ 设备信息 / Metal HUD 帧率显示 / 电源与低电量检查 / 快捷系统设置 / 导出诊断报告。<br>
+        <b>Mac 版做不到的（不硬做，避免搞坏系统或触发风险）：</b>Windows 版那种「防火墙拦截强断刷网关线路」（macOS 没有等价接口，pf 防火墙要 root 且行为不同）；NVIDIA 驱动 3D 设置（Mac 无 NVIDIA）；注册表 / 电源计划那些 Windows 专属项；ETW 帧时间监测（改用上面的 Metal HUD 或读屏方案）；不注入游戏、不读游戏内存、不做自动点击/宏。
+      </div>
+    </section>
+
+    <!-- ===== 说明 ===== -->
+    <section class="page" id="p-about">
+      <h1>说明</h1>
+      <div class="card">
+        <h3>安装 / 使用（傻瓜版）</h3>
+        <div class="muted">
+          1. 下载 `燕云帧率延迟小助手-Mac-v1.0.zip` 并解压；<br>
+          2. 把 `燕云帧率延迟小助手.app` 拖进「应用程序」；<br>
+          3. 第一次打开：在「应用程序」里 <b>右键 → 打开 → 打开</b>（未做苹果公证，需这样放行一次）；<br>
+          4. 如果系统还不让开：打开「系统设置 → 隐私与安全性」，往下拉点「仍要打开」。<br>
+          更省事的方法（推荐）：把 Release 页给的「一键命令」复制到「终端」里回车，自动下载 + 解除隔离 + 安装 + 打开。
+        </div>
+      </div>
+      <div class="card">
+        <h3>需要什么权限</h3>
+        <div class="muted">
+          · 网络：测延迟、DNS、公网 IP、悬浮窗；<br>
+          · 管理员密码（仅在点「设为系统 DNS」「关闭低电量+高性能电源」时通过系统对话框输入一次，程序不保存）；<br>
+          · 不需要「辅助功能」「录屏」「完全磁盘访问」等敏感权限。
+        </div>
+      </div>
+      <div class="card">
+        <h3>关于</h3>
+        <div class="muted">
+          燕云帧率延迟小助手（macOS 版）v1.0 · 纯本地运行，无广告，不上传任何数据。<br>
+          与网易 / 《燕云十六声》官方无关，仅供学习交流与个人使用，使用后果自负。<br>
+          兼容：Apple Silicon（M1 及以上）/ macOS 13+。
+        </div>
+      </div>
+    </section>
+  </main>
+</div>
+<div class="toastbox" id="toastBox"></div>
+
+<script>
+function $(id){ return document.getElementById(id); }
+function esc(s){ return String(s == null ? "" : s).replace(/[&<>"']/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
+function toast(msg, cls){
+  try{ var box = $("toastBox"); var d = document.createElement("div"); d.className = "toast " + (cls || ""); d.textContent = msg; box.appendChild(d); setTimeout(function(){ try{ d.remove(); }catch(e){} }, 3200); }catch(e){}
+}
+var cbs = {}, seq = 0;
+function call(m, args, cb){
+  var id = "c" + (++seq); if(cb) cbs[id] = cb;
+  var o = { m: m, cb: id };
+  if(args) for(var k in args) o[k] = args[k];
+  try{ window.webkit.messageHandlers.native.postMessage(o); }catch(e){ if(cb && cbs[id]){ delete cbs[id]; cb({ ok:false, msg:"桥接不可用" }); } }
+}
+window.__native = function(cb, data){ var f = cbs[cb]; if(f){ delete cbs[cb]; try{ f(data); }catch(e){} } };
+
+/* ---- nav ---- */
+var navs = document.querySelectorAll(".nav-i");
+for(var i = 0; i < navs.length; i++){
+  navs[i].onclick = function(){
+    var p = this.getAttribute("data-p");
+    var all = document.querySelectorAll(".nav-i"); for(var a = 0; a < all.length; a++) all[a].classList.toggle("on", all[a] === this);
+    var pgs = document.querySelectorAll(".page"); for(var b = 0; b < pgs.length; b++) pgs[b].classList.toggle("on", pgs[b].id === p);
+    if(p === "p-check") loadCheck();
+    if(p === "p-opt") refreshPower();
+  };
+}
+
+/* ---- tcping ---- */
+var series = [];
+function drawSpark(){
+  var c = $("spark"); if(!c) return;
+  var dpr = window.devicePixelRatio || 1;
+  var w = c.clientWidth || 420, h = 56;
+  c.width = Math.floor(w * dpr); c.height = Math.floor(h * dpr);
+  var ctx = c.getContext("2d"); ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, w, h);
+  if(series.length < 2){ ctx.fillStyle = "rgba(255,255,255,.2)"; ctx.font = "11px sans-serif"; ctx.fillText("延迟曲线（每次采样一个点）", 6, h / 2 + 4); return; }
+  var mn = Math.min.apply(null, series), mx = Math.max.apply(null, series), rng = Math.max(1, mx - mn);
+  function px(i){ return 4 + (w - 8) * i / (series.length - 1); }
+  function py(v){ return 6 + (h - 12) * (1 - (v - mn) / rng); }
+  ctx.beginPath(); ctx.moveTo(px(0), py(series[0]));
+  for(var j = 1; j < series.length; j++) ctx.lineTo(px(j), py(series[j]));
+  ctx.strokeStyle = "#3ddc97"; ctx.lineWidth = 2; ctx.stroke();
+  ctx.fillStyle = "rgba(255,255,255,.35)"; ctx.font = "10px monospace"; ctx.fillText(mn.toFixed(0) + " ~ " + mx.toFixed(0) + " ms", 6, 11);
+}
+$("btnGo").onclick = function(){
+  var host = ($("host").value || "").trim(); if(!host){ toast("请输入目标 IP / 域名", "warn"); return; }
+  var port = parseInt($("port").value, 10) || 443;
+  var count = Math.max(1, Math.min(50, parseInt($("cnt").value, 10) || 10));
+  $("btnGo").disabled = true; $("gsub").textContent = "测速中：向 " + host + ":" + port + " 连 " + count + " 次…";
+  call("tcping", { host: host, port: port, count: count }, function(res){
+    $("btnGo").disabled = false;
+    if(!res || !res.ok){ $("gsub").textContent = (res && res.msg) ? res.msg : "测速失败"; $("bigAvg").textContent = "--"; return; }
+    $("bigAvg").textContent = res.avg.toFixed(1);
+    $("bigAvg").className = res.avg > 80 ? "bad" : (res.avg > 40 ? "warn" : "ok");
+    $("mJit").textContent = res.jitter.toFixed(1);
+    $("mMin").textContent = res.min.toFixed(1);
+    $("mMax").textContent = res.max.toFixed(1);
+    $("mLoss").textContent = res.loss.toFixed(0) + "%";
+    $("mCnt").textContent = res.count;
+    $("gsub").textContent = "目标 " + res.host + ":" + res.port + " · 成功 " + (res.count - res.lost) + "/" + res.count + " 次";
+    series = res.curve || []; drawSpark();
+  });
+};
+var chips = document.querySelectorAll(".chip[data-h]");
+for(var ci = 0; ci < chips.length; ci++){
+  chips[ci].onclick = (function(el){ return function(){ $("host").value = el.getAttribute("data-h"); $("port").value = el.getAttribute("data-p"); }; })(chips[ci]);
+}
+$("chipGw").onclick = function(){
+  call("net", null, function(n){
+    if(n && n.gateway){ $("host").value = n.gateway; $("port").value = "80"; toast("已填入网关 " + n.gateway + ":80"); }
+    else toast("没读到网关地址", "warn");
+  });
+};
+$("btnOvOn").onclick = function(){
+  var h = ($("host").value || "").trim(); if(!h){ toast("请先填目标 IP", "warn"); return; }
+  call("overlayStart", { host: h, port: parseInt($("port").value, 10) || 443 }, function(){ toast("悬浮窗已开启：屏幕右上角，拖一拖、点一下关闭", "ok"); });
+};
+$("btnOvOff").onclick = function(){ call("overlayStop", null, function(){ toast("已关闭悬浮窗"); }); };
+
+/* ---- 体检 ---- */
+var showPriv = false, pubData = null, netData = null, devData = null;
+function maskIp(s){ return String(s || "").replace(/[0-9]/g, "*"); }
+function kvRow(k, v){ return '<div class="kvr"><span class="k">' + esc(k) + '</span><span class="v">' + v + '</span></div>'; }
+function renderNet(){
+  var n = netData || {}; var h = "";
+  var typeMap = { wifi: "Wi-Fi", ethernet: "有线 / 其它", none: "未连接" };
+  h += kvRow("连接类型", esc(typeMap[n.type] || n.type || "--"));
+  h += kvRow("Wi-Fi 名称", n.ssid ? esc(n.ssid) : "（未读取到 / 非 Wi-Fi）");
+  if(n.type === "wifi" || n.ssid){
+    var rssi = n.rssi, lv = rssi >= -55 ? "强" : (rssi >= -68 ? "中" : "弱");
+    h += kvRow("信号", esc(rssi) + " dBm（" + lv + "）");
+    h += kvRow("频段 / 信道", (n.band ? esc(n.band) : "--") + " / " + (n.channel ? esc(n.channel) : "--") + (n.band === "2.4GHz" ? ' <span class="warn">建议 5GHz</span>' : ""));
+    h += kvRow("链路速率", n.linkSpeed ? esc(n.linkSpeed) + " Mbps" : "--");
+  }
+  h += kvRow("本机 IP", esc(n.localIp || "--"));
+  h += kvRow("网关", esc(n.gateway || "--"));
+  var dns = n.dns || [];
+  h += kvRow("DNS 服务器", dns.length ? esc(dns.join(", ")) : "--");
+  if(n.iface) h += kvRow("网卡", esc(n.iface));
+  $("netKv").innerHTML = h;
+}
+function renderPub(){
+  var p = pubData;
+  if(!p){ $("pubKv").innerHTML = '<div class="muted">读取中…</div>'; return; }
+  if(!p.ok){ $("pubKv").innerHTML = '<div class="muted">' + esc(p.msg || "查询失败") + '</div>'; return; }
+  var h = kvRow("公网 IP", showPriv ? esc(p.ip) : esc(maskIp(p.ip)));
+  if(showPriv && p.area) h += kvRow("归属地", esc(p.area));
+  if(showPriv && p.isp) h += kvRow("运营商", esc(p.isp));
+  if(!showPriv) h += '<div class="muted" style="margin-top:6px">已打码（点右上角 👁 显示）</div>';
+  $("pubKv").innerHTML = h;
+}
+function renderDev(){
+  var d = devData || {}; var h = "";
+  h += kvRow("机型", esc(d.model || "--"));
+  if(d.chip) h += kvRow("芯片", esc(d.chip));
+  h += kvRow("系统", esc(d.os || "--"));
+  h += kvRow("CPU 核心", esc(d.cores || "--") + " 核");
+  if(d.memGb) h += kvRow("内存", esc(d.memGb) + " GB");
+  h += kvRow("屏幕", esc(d.screen || "--") + (d.scale ? " · @" + esc(d.scale) + "x" : "") + (d.pixels ? "（" + esc(d.pixels) + " 像素）" : ""));
+  if(d.refreshRate) h += kvRow("刷新率", esc(d.refreshRate) + " Hz");
+  $("devKv").innerHTML = h;
+}
+function loadCheck(){
+  call("net", null, function(n){ netData = n || {}; renderNet(); });
+  call("device", null, function(d){ devData = d || {}; renderDev(); });
+  call("publicIp", null, function(p){ pubData = p || { ok: false }; renderPub(); });
+}
+$("btnNetRefresh").onclick = function(){ loadCheck(); toast("已刷新", "ok"); };
+$("btnPriv").onclick = function(){ showPriv = !showPriv; this.textContent = showPriv ? "🙈 隐藏" : "👁 显示"; renderPub(); };
+$("btnDns").onclick = function(){
+  $("btnDns").disabled = true;
+  $("dnsList").innerHTML = '<div class="muted">测速中（8 个 DNS × 3 次）…</div>';
+  var dom = ($("dnsDom").value || "").trim() || "www.baidu.com";
+  call("dnsBench", { domain: dom, tries: 3 }, function(r){
+    $("btnDns").disabled = false;
+    if(!r || !r.ok){ $("dnsList").innerHTML = '<div class="muted">测速失败</div>'; return; }
+    var list = r.list || [];
+    list.sort(function(a, b){ if(a.ok !== b.ok) return a.ok ? -1 : 1; return (a.avg < 0 ? 9999 : a.avg) - (b.avg < 0 ? 9999 : b.avg); });
+    var h = "";
+    for(var k = 0; k < list.length; k++){
+      var e = list[k];
+      var cls = !e.ok ? "bad" : (e.avg <= 20 ? "ok" : (e.avg <= 60 ? "warn" : "bad"));
+      h += '<div class="dnsrow"><span class="nm">' + esc(e.name) + '</span><span class="ip">' + esc(e.ip) + '</span><span class="ms ' + cls + '">' + (e.ok ? e.avg.toFixed(1) + " ms" : "超时") + '</span>'
+        + (e.ok ? '<button class="mini" data-dnsip="' + esc(e.ip) + '">设为系统 DNS</button>' : '') + '</div>';
+    }
+    h += '<div class="muted" style="margin-top:8px">解析域名：' + esc(r.domain) + ' · 「设为系统 DNS」会把当前 Wi-Fi 的 DNS 换成它（会弹系统密码框）</div>';
+    h += '<div class="row" style="margin-top:8px"><button class="mini" id="btnDnsClear">恢复系统默认 DNS（自动获取）</button></div>';
+    $("dnsList").innerHTML = h;
+    var btns = document.querySelectorAll("[data-dnsip]");
+    for(var b = 0; b < btns.length; b++){
+      btns[b].onclick = function(){
+        var ip = this.getAttribute("data-dnsip");
+        this.disabled = true;
+        var self = this;
+        call("setDns", { ip: ip }, function(res){
+          self.disabled = false;
+          if(res && res.ok){ toast("已把 Wi-Fi DNS 设为 " + ip, "ok"); loadCheck(); }
+          else toast("设置失败（可能要允许管理权限，或手动去 Wi-Fi 设置里改）", "bad");
+        });
+      };
+    }
+    var clr = $("btnDnsClear");
+    if(clr) clr.onclick = function(){ call("setDns", { ip: "" }, function(res){ toast(res && res.ok ? "已恢复默认 DNS" : "恢复失败", res && res.ok ? "ok" : "bad"); loadCheck(); }); };
+  });
+};
+$("btnExport").onclick = function(){
+  var t = buildReport();
+  call("saveReport", { text: t }, function(r){
+    if(r && r.ok) toast("已保存到：" + r.path, "ok");
+    else toast("保存失败", "bad");
+  });
+};
+function buildReport(){
+  var L = [];
+  L.push("燕云帧率延迟小助手 · macOS 诊断报告 " + new Date().toLocaleString());
+  var n = netData || {}; L.push(""); L.push("【网络】");
+  L.push("类型: " + (n.type || "")); L.push("本机IP: " + (n.localIp || "")); L.push("网关: " + (n.gateway || "")); L.push("DNS: " + ((n.dns || []).join(", ")));
+  if(n.ssid) L.push("Wi-Fi: " + n.ssid + "  信号: " + n.rssi + " dBm  频段: " + n.band + " 信道: " + n.channel + "  速率: " + n.linkSpeed + " Mbps");
+  var d = devData || {}; L.push(""); L.push("【设备】");
+  L.push("机型: " + (d.model || "") + "  芯片: " + (d.chip || ""));
+  L.push("系统: " + (d.os || "")); L.push("核心: " + (d.cores || "") + "  内存: " + (d.memGb || "") + " GB");
+  L.push("屏幕: " + (d.screen || "") + "  刷新率: " + (d.refreshRate || "") + " Hz");
+  if(pubData && pubData.ok){ L.push(""); L.push("【公网】"); L.push("IP: " + pubData.ip + " " + (pubData.area || "") + " " + (pubData.isp || "")); }
+  return L.join("\n");
+}
+
+/* ---- 优化 ---- */
+$("btnHudOn").onclick = function(){ call("metalHud", { on: true }, function(){ $("hudState").textContent = "已开启 · 重启游戏生效"; toast("已开启 Metal HUD，重启游戏生效", "ok"); }); };
+$("btnHudOff").onclick = function(){ call("metalHud", { on: false }, function(){ $("hudState").textContent = "已关闭 · 重启游戏生效"; toast("已关闭 Metal HUD", "ok"); }); };
+function refreshPower(){
+  call("powerState", null, function(p){
+    p = p || {};
+    $("pwrKv").innerHTML = kvRow("低电量模式", esc(p.lowPower || "未知")) + kvRow("电源模式", esc(p.mode || "未知"));
+  });
+}
+$("btnPwrRefresh").onclick = function(){ refreshPower(); };
+$("btnPwrOn").onclick = function(){
+  var self = this; self.disabled = true;
+  call("powerOn", null, function(res){
+    self.disabled = false;
+    if(res && res.ok){ toast("已关闭低电量模式并切到高性能电源", "ok"); refreshPower(); }
+    else toast("设置失败（可能取消了密码输入）", "warn");
+  });
+};
+var setBtns = document.querySelectorAll("[data-s]");
+for(var si = 0; si < setBtns.length; si++){
+  setBtns[si].onclick = (function(el){ return function(){ call("openSettings", { which: el.getAttribute("data-s") }); }; })(setBtns[si]);
+}
+
+window.addEventListener("resize", function(){ try{ drawSpark(); }catch(e){} });
+drawSpark();
+</script>
+</body>
+</html>
