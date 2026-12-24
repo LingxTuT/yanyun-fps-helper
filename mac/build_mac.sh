@@ -11,9 +11,12 @@ BUILD="build"
 rm -rf "$BUILD" dist
 mkdir -p "$BUILD/$APP.app/Contents/MacOS" "$BUILD/$APP.app/Contents/Resources" dist
 
-echo "== swiftc =="
-swiftc -O -framework AppKit -framework WebKit -framework CoreWLAN \
-  -o "$BUILD/$APP.app/Contents/MacOS/$EXE" src/main.swift
+echo "== swiftc (universal arm64 + x86_64) =="
+FLAGS="-O -framework AppKit -framework WebKit -framework CoreWLAN"
+swiftc $FLAGS -target arm64-apple-macos13.0 -o "$BUILD/YYHelper-arm64" src/main.swift
+swiftc $FLAGS -target x86_64-apple-macos13.0 -o "$BUILD/YYHelper-x64" src/main.swift
+lipo -create "$BUILD/YYHelper-arm64" "$BUILD/YYHelper-x64" -output "$BUILD/$APP.app/Contents/MacOS/$EXE"
+lipo -info "$BUILD/$APP.app/Contents/MacOS/$EXE"
 
 cp Info.plist "$BUILD/$APP.app/Contents/Info.plist"
 cp assets/index.html "$BUILD/$APP.app/Contents/Resources/index.html"
