@@ -297,6 +297,8 @@ public class MainActivity extends Activity {
                 o.put("total", RelayVpnService.roundsTotal);
                 o.put("msg", RelayVpnService.lastMsg);
                 o.put("pkg", RelayVpnService.pkgUsed);
+                o.put("cur", RelayVpnService.curIp.isEmpty() ? "" : (RelayVpnService.curIp + ":" + RelayVpnService.curPort));
+                o.put("pin", RelayVpnService.pinIp.isEmpty() ? "" : (RelayVpnService.pinIp + ":" + RelayVpnService.pinPort));
                 return o.toString();
             } catch (Exception e) {
                 return "{}";
