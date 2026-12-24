@@ -1,0 +1,1461 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>燕云帧率延迟小助手</title>
+<style>
+:root{
+  --bg:#0a0e13; --bg2:#0d1219; --card:#121821; --card2:#161d28; --line:rgba(255,255,255,.07);
+  --ink:#e8eef6; --mut:#8b98a9; --dim:#5d6a7a;
+  --acc:#3ddc97; --acc2:#4f9cff; --warn:#ffb454; --bad:#ff5d5d;
+}
+*{box-sizing:border-box; margin:0; padding:0;}
+html,body{height:100%;}
+body{
+  background:var(--bg); color:var(--ink);
+  font-family:"Segoe UI","Microsoft YaHei UI","Microsoft YaHei",sans-serif;
+  font-size:13.5px; -webkit-font-smoothing:antialiased; overflow:hidden;
+  user-select:none;
+}
+.mono{font-family:Consolas,"Cascadia Mono",monospace;}
+.muted{color:var(--dim); font-size:12px;}
+.grow{flex:1;}
+::-webkit-scrollbar{width:8px;height:8px;}
+::-webkit-scrollbar-thumb{background:rgba(255,255,255,.12); border-radius:6px;}
+::-webkit-scrollbar-thumb:hover{background:rgba(255,255,255,.2);}
+
+.app{display:flex; height:100vh;}
+/* ---------------- sidebar ---------------- */
+.side{
+  width:226px; flex:none; background:var(--bg2); border-right:1px solid var(--line);
+  display:flex; flex-direction:column; padding:18px 12px 14px;
+}
+.brand{display:flex; align-items:center; gap:10px; padding:2px 8px 18px;}
+.logo{
+  width:38px;height:38px;border-radius:10px;flex:none;
+  background:linear-gradient(135deg,#1f9d6b,#2bb98a 55%,#3ddc97);
+  display:flex;align-items:center;justify-content:center;font-size:19px;
+  box-shadow:0 4px 14px rgba(61,220,151,.28);
+}
+.btitle{font-size:14.5px;font-weight:700;letter-spacing:.2px;white-space:nowrap;}
+.bsub{font-size:11px;color:var(--dim);margin-top:2px;}
+.nav{display:flex;flex-direction:column;gap:4px;margin-top:4px;}
+.nav-i{
+  display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:9px;
+  color:var(--mut);cursor:pointer;font-size:13.5px;border:1px solid transparent;transition:.15s;
+}
+.nav-i:hover{background:rgba(255,255,255,.04);color:var(--ink);}
+.nav-i.active{background:rgba(61,220,151,.1);border-color:rgba(61,220,151,.28);color:var(--ink);font-weight:600;}
+.nav-i .ni{width:18px;text-align:center;font-size:14px;}
+.side-foot{margin-top:auto;padding:10px 8px 0;border-top:1px solid var(--line);display:flex;flex-direction:column;gap:7px;font-size:12px;color:var(--mut);}
+.sf-row{display:flex;align-items:center;gap:7px;}
+.dot{width:7px;height:7px;border-radius:50%;background:var(--dim);flex:none;}
+.dot.ok{background:var(--acc);box-shadow:0 0 6px rgba(61,220,151,.6);}
+.dot.warn{background:var(--warn);}
+.dot.bad{background:var(--bad);}
+
+/* ---------------- main ---------------- */
+.main{flex:1; min-width:0; overflow-y:auto; padding:22px 26px 28px; position:relative;}
+.page{display:none;}
+.page.active{display:block; animation:fade .18s ease;}
+@keyframes fade{from{opacity:0; transform:translateY(4px);} to{opacity:1; transform:none;}}
+.phead{margin-bottom:16px;}
+.phead h1{font-size:21px;font-weight:700;letter-spacing:.3px;}
+.phead p{color:var(--mut);font-size:12.5px;margin-top:6px;line-height:1.7;max-width:900px;}
+
+.card{background:var(--card); border:1px solid var(--line); border-radius:13px; padding:16px 18px;}
+.card-h{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;}
+.card-h h3{font-size:13.5px;font-weight:600;letter-spacing:.3px;}
+.card-h h3 .muted{font-weight:400;margin-left:6px;}
+
+/* ---------------- relay ---------------- */
+.relay-grid{display:grid; grid-template-columns:1.35fr 1fr; gap:14px; margin-bottom:14px;}
+.gauge{position:relative; overflow:hidden; padding:18px 20px 12px;}
+.eyebrow{display:flex;align-items:center;gap:10px;font-size:12px;color:var(--mut);}
+.eyebrow .best{margin-left:auto;color:var(--dim);font-size:12px;}
+.eyebrow .best b{color:var(--ink);font-weight:600;font-size:13px;margin:0 2px;}
+.eyebrow .best i{font-style:normal;color:var(--dim);}
+.pill{
+  display:inline-flex;align-items:center;gap:5px;padding:2px 10px;border-radius:999px;
+  font-size:11.5px;background:rgba(255,255,255,.06);color:var(--mut);border:1px solid var(--line);
+}
+.pill.st-measuring,.pill.st-init{background:rgba(79,156,255,.14);color:#8ebcff;border-color:rgba(79,156,255,.3);}
+.pill.st-gap,.pill.st-waitgame,.pill.st-waitconn,.pill.st-waitreconnect{background:rgba(255,180,84,.13);color:#ffc778;border-color:rgba(255,180,84,.3);}
+.pill.st-blocking,.pill.st-error{background:rgba(255,93,93,.14);color:#ff8a8a;border-color:rgba(255,93,93,.3);}
+.pill.st-reconnected{background:rgba(61,220,151,.14);color:#6ee8b5;border-color:rgba(61,220,151,.3);}
+.bignum{display:flex;align-items:baseline;gap:8px;margin-top:10px;font-family:Consolas,monospace;}
+.bignum span{font-size:58px;font-weight:700;line-height:1;color:var(--ink);letter-spacing:-1px;}
+.bignum span.live{color:var(--acc);}
+.bignum i{font-style:normal;font-size:14px;color:var(--dim);letter-spacing:1px;}
+.gsub{color:var(--mut);font-size:12.5px;margin-top:8px;min-height:18px;}
+#spark{width:100%;height:52px;display:block;margin-top:10px;}
+.metrics{display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;}
+.metric{background:var(--card);border:1px solid var(--line);border-radius:11px;padding:11px 12px;display:flex;flex-direction:column;justify-content:space-between;min-height:74px;}
+.metric label{font-size:11.5px;color:var(--dim);}
+.metric b{font-family:Consolas,monospace;font-size:21px;font-weight:700;}
+.metric i{font-style:normal;font-size:11px;color:var(--dim);margin-left:3px;}
+
+.ctrl{padding:14px 18px;margin-bottom:12px;}
+.ctrl-row{display:flex;align-items:center;gap:12px;}
+.btn-primary{
+  background:linear-gradient(180deg,#36d492,#22b478); color:#04150e; border:none; font-weight:700;
+  padding:11px 26px; border-radius:10px; font-size:14px; cursor:pointer; letter-spacing:.5px;
+  box-shadow:0 4px 16px rgba(61,220,151,.25); transition:.15s; font-family:inherit;
+}
+.btn-primary:hover{filter:brightness(1.08);}
+.btn-primary:active{transform:translateY(1px);}
+.btn-primary.run{background:linear-gradient(180deg,#ff6b6b,#e04a4a); color:#1a0505; box-shadow:0 4px 16px rgba(255,93,93,.25);}
+.btn-primary:disabled{opacity:.5; cursor:default; filter:none;}
+.btn-ghost{
+  background:transparent; color:var(--ink); border:1px solid rgba(255,255,255,.14); padding:9px 16px;
+  border-radius:9px; font-size:13px; cursor:pointer; font-family:inherit; transition:.15s;
+}
+.btn-ghost:hover{background:rgba(255,255,255,.06);}
+.btn-ghost:disabled{opacity:.45; cursor:default;}
+.btn-ghost.danger{color:#ff9a9a;border-color:rgba(255,93,93,.35);}
+.hint{margin-left:auto;color:var(--dim);font-size:12px;}
+kbd{font-family:Consolas,monospace;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.15);border-radius:5px;padding:1px 6px;color:var(--ink);font-size:11.5px;}
+.params{display:flex;align-items:center;gap:22px;flex-wrap:wrap;row-gap:10px;margin-top:13px;padding-top:12px;border-top:1px dashed var(--line);font-size:12.5px;color:var(--mut);}
+.params label{display:flex;align-items:center;gap:7px;}
+.params input[type=number]{
+  width:76px;background:var(--bg2);border:1px solid var(--line);color:var(--ink);border-radius:7px;padding:5px 8px;
+  font-family:Consolas,monospace;font-size:13px;outline:none;
+}
+.params input[type=number]:focus{border-color:rgba(61,220,151,.5);}
+.params label.chk, .about label.chk{cursor:pointer;color:var(--mut);}
+input[type=checkbox]{accent-color:#3ddc97;width:15px;height:15px;}
+
+.strip{
+  display:flex;align-items:center;gap:14px;background:var(--bg2);border:1px solid var(--line);
+  border-radius:10px;padding:9px 16px;margin-bottom:12px;font-size:12.5px;color:var(--mut);
+}
+.strip b{color:var(--ink);font-weight:600;}
+.strip .sep{width:1px;height:14px;background:var(--line);}
+.strip label.chk{display:flex;align-items:center;gap:6px;color:var(--mut);cursor:pointer;font-size:12.5px;}
+.strip .grow{flex:1;}
+.tag{padding:1px 9px;border-radius:999px;font-size:11.5px;font-weight:500;background:rgba(255,255,255,.06);color:var(--mut);}
+.tag.on{background:rgba(61,220,151,.14);color:#6ee8b5;}
+.tag.off{background:rgba(255,255,255,.06);color:var(--mut);}
+
+.two{display:grid;grid-template-columns:1fr 1.25fr;gap:14px;}
+.nodes{display:flex;flex-direction:column;gap:2px;max-height:240px;overflow-y:auto;}
+.nrow{display:grid;grid-template-columns:1.5fr .9fr .5fr .9fr;gap:8px;padding:6px 4px;font-size:12.5px;align-items:center;border-radius:6px;}
+.nrow:hover{background:rgba(255,255,255,.03);}
+.nrow.nh{color:var(--dim);font-size:11px;border-bottom:1px solid var(--line);border-radius:0;padding-bottom:7px;margin-bottom:3px;}
+.nrow b.good{color:var(--acc);} .nrow b.mid{color:var(--warn);} .nrow b.bad{color:var(--bad);}
+.empty{color:var(--dim);font-size:12.5px;padding:14px 4px;line-height:1.7;}
+.log{height:240px;overflow-y:auto;font-family:Consolas,"Microsoft YaHei UI",monospace;font-size:12px;line-height:1.85;padding-right:4px;user-select:text;}
+.ln{display:flex;gap:8px;white-space:pre-wrap;word-break:break-all;}
+.lt{color:var(--dim);flex:none;}
+.lx{flex:none;width:34px;}
+.ln.info .lx{color:#7fa8d8;} .ln.success .lx{color:var(--acc);} .ln.warn .lx{color:var(--warn);} .ln.error .lx{color:var(--bad);}
+.ln.warn .lm{color:#ffd19a;} .ln.error .lm{color:#ff9a9a;} .ln.success .lm{color:#9ff0cc;}
+.mini{background:none;border:1px solid var(--line);color:var(--mut);border-radius:6px;padding:2px 9px;font-size:11px;cursor:pointer;font-family:inherit;}
+.mini:hover{color:var(--ink);border-color:rgba(255,255,255,.2);}
+
+/* ---------------- opt lists ---------------- */
+.toolbar{display:flex;align-items:center;gap:10px;margin-bottom:14px;flex-wrap:wrap;}
+.toolbar .btn-primary{padding:9px 18px;font-size:13px;}
+.items{display:flex;flex-direction:column;gap:10px;}
+.item{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:13px 16px;transition:.15s;}
+.item:hover{border-color:rgba(255,255,255,.13);}
+.item.s-on{border-left:3px solid var(--acc);}
+.it-head{display:flex;align-items:center;gap:9px;}
+.chip{font-size:11px;padding:1.5px 9px;border-radius:999px;flex:none;font-weight:500;}
+.chip.on{background:rgba(61,220,151,.15);color:#6ee8b5;}
+.chip.off{background:rgba(255,255,255,.07);color:var(--mut);}
+.chip.na{background:rgba(255,180,84,.13);color:#ffc778;}
+.chip.ro{background:rgba(79,156,255,.13);color:#8ebcff;}
+.it-title{font-size:13.5px;font-weight:600;}
+.lv{font-size:10.5px;padding:0 7px;border-radius:5px;border:1px solid var(--line);color:var(--dim);margin-left:auto;flex:none;}
+.lv-低风险{color:#6ee8b5;border-color:rgba(61,220,151,.35);}
+.lv-中风险{color:#ffc778;border-color:rgba(255,180,84,.35);}
+.lv-只读{color:var(--dim);}
+.it-risk{margin-top:8px;padding:7px 10px;border-radius:8px;background:rgba(255,180,84,.06);border:1px solid rgba(255,180,84,.2);font-size:12px;color:#e6c38f;line-height:1.65;}
+.it-risk.low{background:rgba(61,220,151,.05);border-color:rgba(61,220,151,.16);color:#9dd9c0;}
+.it-risk b{color:var(--ink);margin-right:4px;font-weight:600;}
+.riskbar{font-size:12px;color:var(--mut);margin-bottom:12px;line-height:1.8;background:var(--bg2);border:1px solid var(--line);border-radius:9px;padding:8px 12px;}
+.riskbar b{color:var(--ink);font-weight:600;}
+.riskbar .warn{color:var(--warn);}
+.riskbar .low{color:#6ee8b5;}
+.it-desc{color:var(--mut);font-size:12.5px;margin-top:7px;line-height:1.7;}
+.it-foot{display:flex;align-items:center;gap:12px;margin-top:9px;}
+.it-detail{font-size:12px;color:var(--dim);font-family:Consolas,"Microsoft YaHei UI",monospace;flex:1;user-select:text;word-break:break-all;}
+.btns{display:flex;gap:7px;flex:none;}
+.btn.sm{padding:5px 14px;font-size:12px;border-radius:7px;}
+.btn.sm.primary{background:rgba(61,220,151,.16);color:#6ee8b5;border:1px solid rgba(61,220,151,.35);cursor:pointer;font-family:inherit;font-weight:600;}
+.btn.sm.primary:hover{background:rgba(61,220,151,.26);}
+.btn.sm.ghost{background:transparent;color:var(--mut);border:1px solid var(--line);cursor:pointer;font-family:inherit;}
+.btn.sm.ghost:hover{color:var(--ink);border-color:rgba(255,255,255,.22);}
+.btn.sm:disabled{opacity:.4;cursor:default;}
+.noop{color:var(--dim);font-size:12px;}
+.dnsbox{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:13px 16px;margin-bottom:12px;}
+.dns-h{display:flex;align-items:center;gap:10px;margin-bottom:9px;}
+.dns-h b{font-size:13px;}
+.dns-list{display:flex;flex-direction:column;gap:2px;}
+.dns-row{display:grid;grid-template-columns:34px 1.3fr 1.1fr .85fr .7fr;gap:8px;align-items:center;font-size:12.5px;padding:5px 4px;border-radius:6px;}
+.dns-row:hover{background:rgba(255,255,255,.03);}
+.dns-row.best{background:rgba(61,220,151,.08);}
+.dns-row .rk{color:var(--dim);font-family:Consolas,monospace;}
+.dns-row.best .rk{color:var(--acc);font-weight:700;}
+.dns-row .ms{font-family:Consolas,monospace;font-weight:600;}
+.dns-row .ms.good{color:var(--acc);} .dns-row .ms.mid{color:var(--warn);} .dns-row .ms.bad{color:var(--bad);}
+.dns-row .nm{color:var(--mut);}
+.dns-row.head{color:var(--dim);font-size:11px;border-bottom:1px solid var(--line);border-radius:0;padding-bottom:6px;}
+
+/* ---------------- env ---------------- */
+.env-grid{display:grid;grid-template-columns:1.15fr 1fr;gap:14px;align-items:start;}
+.env-grid .card.wide{grid-column:1/-1;}
+.kv{display:flex;flex-direction:column;}
+.kvrow{display:flex;gap:12px;padding:7px 2px;border-bottom:1px dashed rgba(255,255,255,.05);font-size:12.5px;}
+.kvrow:last-child{border-bottom:none;}
+.kvrow .k{width:96px;flex:none;color:var(--dim);}
+.kvrow .v{color:var(--ink);word-break:break-all;user-select:text;line-height:1.55;}
+.bar{height:8px;background:rgba(255,255,255,.07);border-radius:99px;overflow:hidden;margin:12px 0 8px;}
+.bar i{display:block;height:100%;width:0%;border-radius:99px;background:linear-gradient(90deg,#2bb98a,#3ddc97);transition:width .3s;}
+.jtext{font-size:12.5px;color:var(--mut);min-height:19px;}
+.jnums{font-size:12.5px;color:var(--mut);margin-top:10px;line-height:1.9;}
+.jnums b{color:var(--ink);font-family:Consolas,monospace;font-size:14px;margin:0 2px;}
+.jverdict{margin-top:10px;padding:10px 12px;border-radius:9px;background:rgba(255,255,255,.04);border:1px solid var(--line);font-size:12.5px;color:var(--ink);line-height:1.7;}
+.jverdict:empty{display:none;}
+.live{display:flex;flex-direction:column;gap:13px;}
+.lv-row{display:grid;grid-template-columns:74px 1fr 122px;align-items:center;gap:10px;font-size:12.5px;color:var(--mut);}
+.lv-row b{font-family:Consolas,monospace;font-size:12px;color:var(--ink);text-align:right;white-space:nowrap;}
+.lbar{height:7px;background:rgba(255,255,255,.07);border-radius:99px;overflow:hidden;}
+.lbar i{display:block;height:100%;width:0%;background:linear-gradient(90deg,#3b82f6,#4f9cff);border-radius:99px;transition:width .5s;}
+.lbar i.mem{background:linear-gradient(90deg,#d99a2b,#ffb454);}
+.lbar i.gmem{background:linear-gradient(90deg,#1f9d6b,#3ddc97);}
+.lbar i.cmem{background:linear-gradient(90deg,#7c5cf0,#a78bfa);}
+.lbar i.warnbar{background:linear-gradient(90deg,#d97706,#f59e0b);}
+.lbar i.gpuc{background:linear-gradient(90deg,#2f9e44,#51cf66);}
+.lbar i.vram{background:linear-gradient(90deg,#e8590c,#ff922b);}
+.lbar i.net{background:linear-gradient(90deg,#1971c2,#4dabf7);}
+.corewrap,.memchart-wrap{margin-top:12px;padding-top:10px;border-top:1px dashed var(--line);}
+.coretitle{font-size:11.5px;color:var(--mut);margin-bottom:7px;}
+.coregrid{display:grid;grid-template-columns:repeat(12,1fr);gap:4px;}
+.corecell{position:relative;background:rgba(255,255,255,.06);border-radius:4px;height:22px;overflow:hidden;display:flex;align-items:center;justify-content:center;}
+.corecell i{position:absolute;left:0;bottom:0;width:100%;height:0%;background:linear-gradient(0deg,rgba(79,156,255,.85),rgba(79,156,255,.4));transition:height .4s;}
+.corecell span{position:relative;font-size:9px;color:var(--ink);opacity:.75;font-family:Consolas,monospace;}
+.corecell.hot i{background:linear-gradient(0deg,#ff7a45,#ffb454);}
+#memChart{width:100%;height:96px;display:block;margin-top:4px;}
+.tracebox{display:flex;flex-direction:column;gap:2px;margin-top:6px;font-size:12px;max-height:260px;overflow-y:auto;}
+.trace-row{display:grid;grid-template-columns:34px 1.1fr 78px 1.2fr;gap:8px;padding:3px 4px;font-family:Consolas,"Microsoft YaHei UI",monospace;}
+.trace-row b{font-weight:600;color:var(--ink);}
+.trace-row .ms{color:var(--acc);} .trace-row .ms.slow{color:var(--warn);} .trace-row .ms.very{color:var(--bad);}
+.trace-row .tip{color:var(--warn);font-size:11px;font-family:"Microsoft YaHei UI",sans-serif;}
+select{background:var(--bg2);border:1px solid var(--line);color:var(--ink);border-radius:6px;padding:3px 6px;font-size:12px;outline:none;font-family:inherit;}
+.memguard-row select{margin-left:4px;}
+.memguard-row{display:flex;align-items:center;gap:10px;margin-top:12px;padding-top:10px;border-top:1px dashed var(--line);font-size:12px;color:var(--mut);flex-wrap:wrap;}
+.memguard-row label.chk{display:flex;align-items:center;gap:6px;cursor:pointer;}
+.about{display:flex;flex-direction:column;gap:10px;}
+.maint-row{display:flex;gap:8px;flex-wrap:wrap;}
+.fine{font-size:12px;color:var(--dim);line-height:1.75;}
+
+/* ---------------- 百业战模式 ---------------- */
+.battle{padding:14px 18px;margin-bottom:12px;}
+.battle .card-h{margin-bottom:8px;}
+.battle-row{display:flex;align-items:center;gap:10px;flex-wrap:wrap;}
+.battle-hint{font-size:12px;color:var(--mut);line-height:1.7;margin-top:8px;}
+.battle-hint b{color:var(--ink);font-weight:600;}
+.frame-grid{display:grid;grid-template-columns:repeat(5,1fr) 1.4fr;gap:8px;margin-top:12px;}
+.fstat{background:var(--bg2);border:1px solid var(--line);border-radius:9px;padding:8px 10px;}
+.fstat label{display:block;font-size:11px;color:var(--dim);}
+.fstat b{font-family:Consolas,monospace;font-size:19px;font-weight:700;}
+.fstat i{font-style:normal;font-size:10.5px;color:var(--dim);margin-left:3px;}
+.fstat.fmsg{display:flex;align-items:center;font-size:12px;}
+#fChart{width:100%;height:46px;display:block;margin-top:8px;}
+/* ---------------- 设置指引（页内抽屉，不置顶不抢焦点） ---------------- */
+.guide-panel{position:fixed;top:0;right:0;bottom:0;width:520px;max-width:92vw;background:#0f151e;border-left:1px solid rgba(255,255,255,.1);box-shadow:-12px 0 36px rgba(0,0,0,.45);z-index:90;display:flex;flex-direction:column;animation:gin .18s ease;}
+@keyframes gin{from{opacity:0;transform:translateX(24px);}to{opacity:1;transform:none;}}
+.guide-h{display:flex;align-items:center;gap:8px;padding:14px 16px;border-bottom:1px solid var(--line);flex-wrap:wrap;}
+.guide-h b{font-size:14px;}
+.guide-h .muted{flex-basis:100%;font-size:11.5px;line-height:1.6;}
+.guide-body{flex:1;overflow-y:auto;padding:12px 16px 20px;display:flex;flex-direction:column;gap:9px;}
+.gsec{font-size:12px;font-weight:600;color:var(--acc);margin-top:8px;letter-spacing:.3px;}
+.gstep{display:flex;gap:10px;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:9px 11px;}
+.gnum{flex:none;width:22px;height:22px;border-radius:50%;background:rgba(61,220,151,.15);color:#6ee8b5;font-family:Consolas,monospace;font-size:12px;display:flex;align-items:center;justify-content:center;font-weight:700;}
+.gnum.auto{background:rgba(79,156,255,.16);color:#8ebcff;}
+.gmain{flex:1;min-width:0;}
+.gtitle{font-size:12.8px;font-weight:600;color:var(--ink);line-height:1.5;}
+.gtext{font-size:12px;color:var(--mut);line-height:1.65;margin-top:3px;user-select:text;}
+.gdone{font-size:12px;color:#8ebcff;line-height:1.85;user-select:text;}
+.gdone .no{color:var(--warn);}
+.gstep .gtag{flex:none;font-size:10.5px;padding:1px 7px;border-radius:5px;border:1px solid var(--line);color:var(--dim);align-self:flex-start;white-space:nowrap;}
+.gstep .gtag.tg-game{color:#ffc778;border-color:rgba(255,180,84,.35);}
+.gstep .gtag.tg-nv{color:#8ebcff;border-color:rgba(79,156,255,.35);}
+.gstep .gtag.tg-win{color:#6ee8b5;border-color:rgba(61,220,151,.35);}
+
+/* 引导 v2：绿色=已自动设置；橙色高亮=需要手动点 */
+.gauto{background:rgba(61,220,151,.08); border:1px solid rgba(61,220,151,.42); border-radius:12px; padding:12px 14px;}
+.gauto-h{font-size:14px; font-weight:700; color:#6ee8b5; letter-spacing:.2px;}
+.gauto-list{margin-top:8px; display:flex; flex-direction:column; gap:4px;}
+.gauto-i{font-size:12.4px; color:#c9efe0; line-height:1.65; user-select:text;}
+.gauto-i.skip{color:#ffc778;}
+.gauto-sub{margin-top:8px; font-size:11.5px; color:#8ebcff; font-weight:600;}
+.gauto-checks{margin-top:3px; display:flex; flex-direction:column; gap:2px;}
+.gchk{font-size:11.8px; color:#8ebcff; line-height:1.6; user-select:text;}
+.gchk.no{color:#ffc778;}
+.gauto-fine{margin-top:9px; padding-top:7px; border-top:1px dashed rgba(61,220,151,.25); font-size:11.5px; color:var(--dim); line-height:1.6;}
+.gmanual-h{margin-top:18px; font-size:14px; font-weight:700; color:#ffc778; letter-spacing:.2px;}
+.gstep.man{border-left:3px solid #ffb454; background:#1c1811;}
+.gnum.man{background:rgba(255,180,84,.24); color:#ffd7a1;}
+.gpath{display:flex; align-items:center; gap:5px; flex-wrap:wrap; margin-bottom:5px;}
+.gpath kbd{background:rgba(255,180,84,.16); border:1px solid rgba(255,180,84,.48); color:#ffd9a6; border-radius:5px; padding:1px 7px; font-family:inherit; font-size:11.5px; line-height:1.6;}
+.gpath .garr{color:#a8844f; font-size:11px;}
+.gval{display:inline-block; background:rgba(255,180,84,.28); border:1px solid rgba(255,180,84,.65); color:#ffe2b8; border-radius:5px; padding:0 7px; margin-left:4px; font-weight:700; font-size:12px;}
+details.gpro{margin-top:18px; border-top:1px dashed var(--line); padding-top:10px;}
+details.gpro summary{cursor:pointer; color:var(--dim); font-size:12px; outline:none;}
+details.gpro summary:hover{color:var(--mut);}
+.gpro-b{margin-top:6px; display:flex; flex-direction:column; gap:6px;}
+.gpro-b p{font-size:11.8px; color:var(--mut); line-height:1.7; user-select:text;}
+.gpro-b b{color:var(--ink);}
+
+/* ---------------- toast ---------------- */
+#toasts{position:fixed;right:22px;bottom:22px;display:flex;flex-direction:column;gap:8px;z-index:99;}
+.toast{
+  background:#1a2330;border:1px solid rgba(255,255,255,.12);color:var(--ink);padding:10px 16px;border-radius:10px;
+  font-size:12.5px;box-shadow:0 8px 24px rgba(0,0,0,.45);animation:tin .2s ease;max-width:420px;line-height:1.5;
+  border-left:3px solid var(--acc2);
+}
+.toast.ok{border-left-color:var(--acc);} .toast.warn{border-left-color:var(--warn);} .toast.bad{border-left-color:var(--bad);}
+@keyframes tin{from{opacity:0;transform:translateY(8px);}to{opacity:1;transform:none;}}
+</style>
+</head>
+<body>
+<div class="app">
+  <aside class="side">
+    <div class="brand">
+      <div class="logo">⚡</div>
+      <div><div class="btitle">燕云帧率延迟小助手</div><div class="bsub">燕云十六声 · 帧率 · 延迟</div></div>
+    </div>
+    <nav class="nav">
+      <div class="nav-i active" data-tab="relay"><span class="ni">⚡</span>自动刷线</div>
+      <div class="nav-i" data-tab="net"><span class="ni">🌐</span>网络优化</div>
+      <div class="nav-i" data-tab="sys"><span class="ni">⚙</span>系统优化</div>
+      <div class="nav-i" data-tab="env"><span class="ni">🩺</span>体检诊断</div>
+    </nav>
+    <div class="side-foot">
+      <div class="sf-row"><span class="dot" id="dotAdmin"></span><span id="txtAdmin">权限检测中…</span></div>
+      <div class="sf-row"><span class="dot" id="dotGame"></span><span id="txtGame">游戏未检测</span></div>
+      <div class="sf-row muted">v1.0.0 · 本地运行 · 无上传</div>
+    </div>
+  </aside>
+
+  <main class="main">
+    <!-- ==================== 自动刷线 ==================== -->
+    <section class="page active" id="page-relay">
+      <div class="phead">
+        <h1>自动刷线</h1>
+        <p>断线重连 —— 不设目标、不限轮数。每轮先测当前线路的延迟，再用防火墙临时拦截当前游戏服务器 IP 并强制断开连接，等游戏自动重连到新线路后再测，如此循环，直到你按停止。停止时自动清除拦截规则。这里的延迟是抵达当前游戏线路（对局/网关连接，如 :21308）的网络层 TCP 实测，已排除 443 等网页/接口连接；游戏内显示的延迟通常比它高约 5~15 ms（含服务端处理），换线效果看换线前后的相对变化即可。</p>
+      </div>
+
+      <div class="riskbar">风险说明：<b>启动自动刷线 / 固定节点守护</b> 都会主动断开游戏当前线路并重连（<span class="warn">中风险</span>：副本 / 战斗 / 交易中断线可能掉线或损失，请在大厅或安全区使用；频繁重连是否被判异常由游戏官方解释；点「停止」或按热键立即恢复）；<b>测一次当前延迟 / 线路体检 / DNS 测速</b> 只读探测（<span class="low">低风险</span>）；<b>锁定当前线路 / 取消固定 / 改热键</b> 不涉及断网（低风险）。</div>
+
+      <div class="relay-grid">
+        <div class="card gauge">
+          <div class="eyebrow">
+            <span>当前线路延迟</span>
+            <span class="pill" id="stPill">待机</span>
+            <span class="best">本次最优 <b id="mBest">--</b><i>ms</i></span>
+          </div>
+          <div class="bignum"><span id="gVal">--</span><i>MS</i></div>
+          <div class="gsub" id="gSub">等待启动 —— 请先进入游戏角色</div>
+          <canvas id="spark"></canvas>
+        </div>
+        <div class="metrics">
+          <div class="metric"><label>抖动</label><div><b id="mJitter">--</b><i>ms</i></div></div>
+          <div class="metric"><label>最低</label><div><b id="mMin">--</b><i>ms</i></div></div>
+          <div class="metric"><label>最高</label><div><b id="mMax">--</b><i>ms</i></div></div>
+          <div class="metric"><label>丢包</label><div><b id="mLoss">--</b><i>%</i></div></div>
+          <div class="metric"><label>测速轮数</label><div><b id="mSamples">0</b></div></div>
+          <div class="metric"><label>已断线</label><div><b id="mAtt">0</b><i>轮</i></div></div>
+        </div>
+      </div>
+
+      <div class="card ctrl">
+        <div class="ctrl-row">
+          <button class="btn-primary" id="btnStart"><span id="btnStartTxt">启动自动刷线</span></button>
+          <button class="btn-ghost" id="btnBase">测一次当前延迟</button>
+          <div class="hint">游戏内按 <kbd id="hkName">F7</kbd> 可随时停止刷线 <button class="mini" id="btnHkSet" title="点一下再按你想用的键（支持 F1~F12 / Home / End / Ins / Del / Pause / PgUp / PgDn）">改热键</button></div>
+        </div>
+        <div class="params">
+          <label>断线间隔 <input id="pGap" type="number" min="300" max="10000" step="100" value="1500"><span>ms</span></label>
+          <label>每个线路采样点数 <input id="pSamples" type="number" min="2" max="40" value="10"></label>
+          <label class="chk"><input id="pMem" type="checkbox" checked> 记住实测节点</label>
+          <label class="chk" title="每轮实测值与之前若干轮的最低值比较，达到最低就自动停止并弹窗"><input id="pAuto" type="checkbox" checked> 刷到前 <input id="pAutoWin" type="number" min="2" max="99" value="20"> 轮最低自动停并弹窗</label>
+          <label title="减少抖动误触发：本轮需比前若干轮最低还低这么多才算达标（0 = 只要不高于最低）">达标幅度 <input id="pMargin" type="number" min="0" max="100" step="0.5" value="0"><span>ms</span></label>
+        </div>
+      </div>
+
+      <div class="card battle">
+        <div class="card-h"><h3>百业战模式 <span class="muted">30~60 人同屏</span></h3><span class="pill" id="battleState">未开启</span></div>
+        <div class="battle-row">
+          <button class="btn-primary" id="btnBattle">进入百业战模式</button>
+          <button class="btn-ghost" id="btnBattleExit" style="display:none">退出百业战模式（还原）</button>
+          <button class="btn-ghost" id="btnBattleGuide">查看设置指引</button>
+          <span class="grow"></span>
+          <label class="chk" title="ETW 只读采集游戏进程的 DXGI Present 事件，算实时 FPS / 帧时间 / 1% low / 掉帧尖峰（需管理员，只读不注入）"><input type="checkbox" id="chkFrameMon"> 战斗帧时间监测</label>
+        </div>
+        <div class="battle-hint">进入后自动：<b>电源高性能 · 游戏优先级高 · 绑大核 · 关全屏优化 / GameDVR · 游戏模式</b>（只应用未开启的项，退出时只还原本次开启的）· <b>战前整理游戏内存</b> · <b>开启帧时间监测</b> · <b>看门狗阈值放宽</b> · <b>写入 NVIDIA 驱动 3D 设置</b>（最大预渲染帧数 / 电源管理模式 / 着色器缓存 / 纹理过滤质量 / 垂直同步，退出自动还原）。只剩两块手动：<b>游戏内画质</b>（设一次永久保存）和 NVIDIA 的「低延迟模式→超高」+ 关覆盖层 —— 点「进入」会弹出分步指引（页内右侧面板，不置顶、不抢焦点）。</div>
+        <div class="frame-grid">
+          <div class="fstat"><label>实时帧率</label><div><b id="fFps">--</b><i>FPS</i></div></div>
+          <div class="fstat"><label>帧时间</label><div><b id="fMs">--</b><i>ms</i></div></div>
+          <div class="fstat"><label>1% low</label><div><b id="fLow">--</b><i>FPS</i></div></div>
+          <div class="fstat"><label>最大帧时间</label><div><b id="fMax">--</b><i>ms</i></div></div>
+          <div class="fstat"><label>掉帧尖峰</label><div><b id="fSpk">--</b><i>/秒</i></div></div>
+          <div class="fstat fmsg"><span id="fMsg" class="muted">帧时间监测未开启</span></div>
+        </div>
+        <canvas id="fChart"></canvas>
+      </div>
+
+      <div class="strip">
+        <span>游戏 <b class="tag off" id="tagGame">检测中…</b></span>
+        <span class="sep"></span>
+        <span>当前线路 <b class="mono" id="nodeLine">--</b></span>
+        <span class="sep"></span>
+        <span>公网 IP <b class="mono" id="pubIp">查询中…</b> <button class="mini" id="btnPrivToggle" title="点击显示 / 隐藏公网 IP 等敏感信息（默认打码）">👁 显示</button></span>
+      </div>
+
+      <div class="strip" id="pinStrip">
+        <span>固定节点 <b class="mono" id="pinNode">未固定</b></span>
+        <span class="sep"></span>
+        <label class="chk" title="意外切到其它网关节点时自动切回；论剑/对局被拉到其他地区节点时只观察不操作，打完后若没回到固定节点再切回"><input type="checkbox" id="chkPin"> 自动回连固定节点（论剑/对局中不操作，回到网关池后再切回）</label>
+        <span class="grow"></span>
+        <button class="mini" id="btnPinCur" title="把当前正在连的线路固定为节点（游戏需在运行）">锁定当前线路</button>
+        <button class="mini" id="btnUnpin">取消固定</button>
+      </div>
+
+      <div class="strip" id="hudStrip">
+        <span>游戏内延迟（屏幕识别） <b class="mono" id="hudMs">未启用</b></span>
+        <span class="sep"></span>
+        <label class="chk" title="从游戏画面左下角读取游戏内显示的 xx ms（只截屏幕做 OCR，不读游戏内存、不注入；开启后每 2.5 秒读一次）"><input type="checkbox" id="chkHud"> 启用</label>
+        <span class="grow"></span>
+        <button class="mini" id="btnHudRead" title="立即读一次（需游戏在前台、左下角 HUD 正显示 xx ms）">读一次</button>
+        <button class="mini" id="btnHudCal" title="点一下后程序会隐藏；请先点一下游戏画面让游戏回到前台（露出左下角 xx ms 行），再按住鼠标左键框选「xx ms」那一块；右键或 Esc 取消">框选区域</button>
+      </div>
+
+      <div class="two">
+        <div class="card">
+          <div class="card-h"><h3>实测节点</h3><button class="mini" id="btnClearNodes">清空记录</button></div>
+          <div class="nodes" id="nodesBox"><div class="empty">还没有记录 —— 刷线或点「测一次当前延迟」后会出现在这里</div></div>
+        </div>
+        <div class="card">
+          <div class="card-h"><h3>运行日志</h3><button class="mini" id="btnClearLog">清空</button></div>
+          <div class="log" id="logBox"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== 网络优化 ==================== -->
+    <section class="page" id="page-net">
+      <div class="phead">
+        <h1>网络优化</h1>
+        <p>先看清现场，再决定改什么。等级标签的含义：<b>低风险</b> = 可一键优化；<b>中风险</b> = 需要单独点「应用」（不进一键）；<b>只读</b> = 仅展示不改。每一项都会写明「可能风险」，都可以单独应用 / 撤销，也可以一键处理全部低风险项或一键回滚。修改注册表与服务的项目需要管理员权限。</p>
+      </div>
+      <div class="riskbar">风险说明：<b>一键优化</b> 只执行本页「低风险」项（<span class="low">低风险</span>）；<b>一键回滚</b> 撤销本页已开启的项；<b>刷新 DNS 缓存</b> = 仅清本地解析缓存（<span class="low">低风险</span>）；<b>重置 Winsock / TCP-IP</b> = 重置网络栈与 TCP/IP 配置（<span class="warn">中风险</span>：会短暂断网、需重启，设过静态 IP/自定义路由的请先记下）；<b>DNS 测速</b> = 向公共 DNS 发查询，只读（低风险）。</div>
+      <div class="toolbar">
+        <button class="btn-primary" data-bulk="applyAll" data-group="net">一键优化（低风险项）</button>
+        <button class="btn-ghost" data-bulk="revertAll" data-group="net">一键回滚</button>
+        <button class="btn-ghost" data-bulk="refresh" data-group="net">刷新状态</button>
+        <span class="grow"></span>
+        <button class="btn-ghost" data-dns="bench" id="btnDnsBench">DNS 测速</button>
+        <button class="btn-ghost" data-act="flushdns">刷新 DNS 缓存</button>
+            <button class="btn-ghost danger" data-act="netreset" title="风险：中。重置 Winsock 与 TCP/IP 配置：会短暂断网、需要重启；设过静态 IP/自定义路由的请先记录">重置 Winsock / TCP-IP</button>
+      </div>
+      <div class="dnsbox" id="dnsBox" hidden>
+        <div class="dns-h">
+          <b>DNS 实测排行</b>
+          <span class="muted" id="dnsMeta"></span>
+          <span class="grow"></span>
+          <button class="btn sm primary" id="btnPinDns">固定最快 DNS</button>
+        </div>
+        <div class="dns-list" id="dnsList"></div>
+      </div>
+      <div class="items" id="list-net"><div class="empty">读取中…</div></div>
+    </section>
+
+    <!-- ==================== 系统优化 ==================== -->
+    <section class="page" id="page-sys">
+      <div class="phead">
+        <h1>系统优化</h1>
+        <p>减少后台录制、节能策略与进程争抢带来的帧时间抖动。重设前先看每项的「可能风险」：<b>低风险</b> 项可一键优化；<b>中风险</b> 项（需重启生效 / 改电源 / 绑核类）默认不进一键，需单独点「应用」；随时可撤销或一键回滚。</p>
+      </div>
+      <div class="riskbar">风险说明：<b>一键优化</b> 只执行本页「低风险」项（<span class="low">低风险</span>）；<b>一键回滚</b> 撤销本页已开启的项；<b>整理游戏内存</b> = 只整理游戏进程（yysls.exe）的工作集，绝不碰直播/录屏/浏览器等任何其它程序（<span class="low">低风险</span>：可能的副作用只有一下重新加载的微卡顿，无数据丢失）；中风险项必须单独点「应用」，出现任何异常立刻「撤销」或「一键修复」。</div>
+      <div class="toolbar">
+        <button class="btn-primary" data-bulk="applyAll" data-group="sys">一键优化（低风险项）</button>
+        <button class="btn-ghost" data-bulk="revertAll" data-group="sys">一键回滚</button>
+        <button class="btn-ghost" data-bulk="refresh" data-group="sys">刷新状态</button>
+        <span class="grow"></span>
+        <button class="btn-ghost" data-act="clearmem" title="风险：低。只整理游戏进程 yysls 的工作集（EmptyWorkingSet），不动任何其它程序（不会影响直播/录屏/浏览器等）">整理游戏内存（只整理游戏）</button>
+      </div>
+      <div class="items" id="list-sys"><div class="empty">读取中…</div></div>
+    </section>
+
+    <!-- ==================== 体检诊断 ==================== -->
+    <section class="page" id="page-env">
+      <div class="phead">
+        <h1>体检诊断</h1>
+        <p>硬件、系统、网络一眼看完；用「线路体检」判断延迟抖动出在路由器段、公网段还是游戏线路段，再决定要不要刷线。</p>
+      </div>
+      <div class="riskbar">风险说明：硬件 / Wi-Fi / 线路体检 / 路由追踪 / MTU 探测 / 导出诊断报告 = <span class="low">只读（低风险）</span>；<b>整理游戏内存</b> 只整理游戏进程，不动任何其它程序（可能的副作用只有一下重新加载的微卡顿，<span class="low">低风险</span>）；<b>重启游戏</b> 会结束游戏进程（<span class="warn">中风险</span>：战斗中不要点，请在安全区/大厅用）；<b>一键修复</b> 会把本工具改过的项全部还原并清残留规则（<span class="low">低风险</span>，但会撤销你之前应用的全部项）；<b>关闭系统代理</b> 会切断正在走系统代理的程序网络（<span class="warn">中风险</span>）；内存预警 / 内存看门狗 = 只整理游戏进程工作集，不动任何其它程序（低风险）。</div>
+      <div class="env-grid">
+        <div class="card">
+          <div class="card-h"><h3>硬件与系统</h3><button class="mini" id="btnEnvRefresh">重新检测</button></div>
+          <div class="kv" id="envRows"><div class="empty">检测中…</div></div>
+        </div>
+
+        <div class="card">
+          <div class="card-h"><h3>线路体检 <span class="muted">30 秒</span></h3></div>
+          <button class="btn-primary" id="btnJitter" style="width:100%">开始线路体检（30 秒）</button>
+          <div class="bar"><i id="jBar"></i></div>
+          <div class="jtext" id="jText">分三段采样：路由器段（ICMP 网关）、公网段（ICMP 223.5.5.5）、游戏段（当前游戏线路 TCP）</div>
+          <div class="jnums" id="jNums"></div>
+          <div class="jverdict" id="jVerdict"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-h"><h3>Wi-Fi · 路由 · MTU</h3><button class="mini" id="btnWifiRefresh">重新检测 Wi-Fi</button></div>
+          <div class="jtext" id="wifiText">检测中…</div>
+          <div class="jverdict" id="wifiAdvice"></div>
+          <div class="maint-row" style="margin-top:10px">
+            <button class="btn-ghost" id="btnTrace" title="tracert 到当前游戏线路 IP，找逐跳延迟突增的位置（最多 40 秒）">路由追踪到游戏网关</button>
+            <button class="btn-ghost" id="btnMtu" title="用带 DF 标志的 ping 探测到网关的链路 MTU">MTU 探测</button>
+            <button class="btn-ghost" id="btnProxyOff" title="把 WinINET + WinHTTP 系统代理置为直连（加速器/抓包工具遗留时可清）">关闭系统代理</button>
+          </div>
+          <div class="jtext" id="traceText" style="margin-top:8px"></div>
+          <div class="tracebox" id="traceBox"></div>
+          <div class="jverdict" id="traceVerdict"></div>
+          <div class="jverdict" id="mtuVerdict"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-h"><h3>实时状态</h3><span class="muted">每 1 秒</span></div>
+          <div class="live">
+            <div class="lv-row"><label>CPU 占用</label><div class="lbar"><i id="barCpu"></i></div><b id="txtCpu">--%</b></div>
+            <div class="lv-row"><label>GPU 占用</label><div class="lbar"><i class="gpuc" id="barGpu"></i></div><b id="txtGpu">--%</b></div>
+            <div class="lv-row"><label>显存</label><div class="lbar"><i class="vram" id="barVram"></i></div><b id="txtVram">--</b></div>
+            <div class="lv-row"><label>内存使用</label><div class="lbar"><i class="mem" id="barMem"></i></div><b id="txtMem">--</b></div>
+            <div class="lv-row"><label>网络流量</label><div class="lbar"><i class="net" id="barNet"></i></div><b id="txtNet">--</b></div>
+            <div class="lv-row"><label>游戏工作集</label><div class="lbar"><i class="gmem" id="barGame"></i></div><b id="txtGameMem">--</b></div>
+            <div class="lv-row"><label>游戏提交</label><div class="lbar"><i class="cmem" id="barGamePriv"></i></div><b id="txtGamePriv">--</b></div>
+            <div class="lv-row"><label>系统提交</label><div class="lbar"><i class="warnbar" id="barCommit"></i></div><b id="txtCommit">--</b></div>
+          </div>
+          <div class="corewrap">
+            <div class="coretitle">每核负载 <span class="muted" id="coreHint"></span></div>
+            <div class="coregrid" id="coreGrid"></div>
+          </div>
+          <div class="memchart-wrap">
+            <div class="coretitle">内存曲线 <span class="muted">紫=游戏提交 GB　绿=可用物理 GB　橙=系统提交 GB（每 60 秒采样；切到此页自动刷新）</span></div>
+            <canvas id="memChart"></canvas>
+          </div>
+          <div class="memguard-row">
+            <button class="mini" id="btnTrimGame" title="只对 yysls.exe 做工作集整理（EmptyWorkingSet）：只降游戏的物理内存占用，不碰任何其它程序（直播/录屏/浏览器等不受影响），提交内存不变">整理游戏内存</button>
+            <button class="mini" id="btnRestartGame" title="结束并重新启动燕云十六声：真正释放已提交内存的办法（请在安全区/大厅使用）">重启游戏</button>
+            <label class="chk" title="只整理游戏进程（yysls.exe）的工作集，不动任何其它程序：可用物理低于下方「温和」阈值温和整理；低于「强力」阈值或系统提交超过阈值时强力整理。开启时每分钟记录内存曲线到 memory.log"><input type="checkbox" id="chkMemGuard"> 内存看门狗（只整理游戏工作集，不动其它程序）</label>
+            <label class="chk" title="游戏运行时：系统提交 ≥ 85% 或 可用物理 < 1.5GB → 提示（10 分钟一次，托盘气泡+页面提示，不抢焦点）"><input type="checkbox" id="chkMemAlert"> 内存预警</label>
+            <label class="chk" title="游戏连续运行超过设定时间 → 托盘气泡 + 页面提示建议重启（每次运行只提醒一次）">重启提醒 <select id="selRemind"><option value="0">关</option><option value="60">60 分钟</option><option value="120">120 分钟</option><option value="180">180 分钟</option></select></label>
+          </div>
+          <div class="params wgparams">
+            <label title="可用物理内存低于这个值时，温和整理一次游戏工作集（每次冷却 5 分钟）">看门狗阈值：可用 &lt; <input id="wgLoose" type="number" min="1" max="12" step="0.5" value="3"> GB 温和</label>
+            <label title="可用物理内存低于这个值（或系统提交高于右侧百分比）时，强力整理游戏工作集（每次冷却 3 分钟）">可用 &lt; <input id="wgStrong" type="number" min="0.5" max="8" step="0.5" value="1.5"> GB 或 提交 &gt; <input id="wgCommit" type="number" min="60" max="99" step="1" value="88"> % 强力</label>
+            <span class="muted">百业战模式期间阈值自动放宽（避免战斗中整理造成卡顿）；只整理游戏进程</span>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-h"><h3>维护 · 设置与关于</h3></div>
+          <div class="about">
+            <label class="chk"><input type="checkbox" id="chkAuto"> 开机自动启动（启动后最小化到托盘）</label>
+            <label class="chk"><input type="checkbox" id="chkOptGuard"> 优化项守护（本工具应用的项被系统改回时自动恢复，每 45 秒检查）</label>
+            <div class="maint-row">
+              <button class="btn-ghost" id="btnRepairAll" title="风险：低。还原本工具改过的全部系统项 + 清刷线遗留的拦截规则 + 清空记录；你此前手动应用的项也会被一并还原">一键修复（还原全部改动）</button>
+              <button class="btn-ghost" id="btnDiag" title="风险：无。只读导出诊断报告到本地 txt">导出诊断报告</button>
+              <button class="btn-ghost" id="btnLaunch" title="风险：低。会先整理一遍系统内存再启动游戏；游戏已在运行时会直接提示">启动燕云十六声</button>
+            </div>
+            <div class="kv">
+              <div class="kvrow"><span class="k">公网 IP</span><span class="v mono" id="pubIp2">查询中…</span><button class="mini" id="btnPrivToggle2" title="点击显示 / 隐藏公网 IP 等敏感信息（默认打码）">👁 显示</button></div>
+              <div class="kvrow"><span class="k">版本</span><span class="v">v1.0.0 · 纯本地运行，无授权、无广告、无上传</span></div>
+            </div>
+            <p class="fine">关闭窗口会最小化到系统托盘（刷线不受影响），双击托盘图标恢复，右键托盘「退出」才真正结束并清理规则。</p>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+</div>
+<div id="guideWrap" hidden></div>
+<div id="toasts"></div>
+
+<script>
+function $(id){ return document.getElementById(id); }
+function esc(s){ return String(s == null ? "" : s).replace(/[&<>"']/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
+function bridgeSend(o){ try{ window.chrome.webview.postMessage(o); }catch(e){ console.error(e); } }
+function fmt(x){ return (x == null || x < 0) ? "-" : (+x).toFixed(1); }
+
+var S = { running:false, series:[], attempts:0, best:null, game:false, conns:[], admin:false, sampled:false, subtab:'relay' };
+
+/* ---------------- toast / log ---------------- */
+function toast(msg, kind){
+  var box = $("toasts"); var d = document.createElement("div");
+  d.className = "toast" + (kind ? " " + kind : ""); d.textContent = msg; box.appendChild(d);
+  setTimeout(function(){ try{ d.remove(); }catch(e){} }, 3400);
+  while(box.children.length > 5) box.removeChild(box.firstChild);
+}
+var LVNAME = { info:"信息", success:"成功", warn:"警告", error:"错误" };
+function log(level, msg){
+  var box = $("logBox"); if(!box) return;
+  var t = new Date();
+  var ts = [t.getHours(), t.getMinutes(), t.getSeconds()].map(function(x){ return String(x).padStart(2,"0"); }).join(":");
+  var d = document.createElement("div"); d.className = "ln " + (level || "info");
+  d.innerHTML = '<span class="lt">' + ts + '</span><span class="lx">' + (LVNAME[level] || "信息") + '</span><span class="lm">' + esc(msg) + '</span>';
+  box.appendChild(d);
+  while(box.children.length > 260) box.removeChild(box.firstChild);
+  box.scrollTop = box.scrollHeight;
+}
+
+/* ---------------- tabs ---------------- */
+function switchTab(name){
+  document.querySelectorAll(".nav-i").forEach(function(n){ n.classList.toggle("active", n.dataset.tab === name); });
+  document.querySelectorAll(".page").forEach(function(p){ p.classList.toggle("active", p.id === "page-" + name); });
+  S.subtab = name;
+  if(name === "env"){ bridgeSend({cmd:"monitor.start"}); bridgeSend({cmd:"wifi.info"}); bridgeSend({cmd:"mem.curve"}); } else { bridgeSend({cmd:"monitor.stop"}); }
+}
+
+/* ---------------- relay ---------------- */
+var ST_TXT = { init:"定位游戏", waitgame:"等待游戏", waitconn:"等待连接", measuring:"测速中", gap:"间隔等待", blocking:"断开中", waitreconnect:"等待重连", reconnected:"已换线", stopped:"已停止", idle:"待机", error:"出错" };
+function setState(st, detail){
+  var pill = $("stPill"); pill.textContent = ST_TXT[st] || st; pill.className = "pill st-" + st;
+  if(detail !== undefined && detail !== null){ $("gSub").textContent = detail || "等待启动 —— 请先进入游戏角色"; }
+}
+function setRunning(on){
+  S.running = on;
+  $("btnStart").classList.toggle("run", on);
+  $("btnStartTxt").textContent = on ? "停止自动刷线" : "启动自动刷线";
+  $("gVal").classList.toggle("live", on);
+}
+
+function drawSpark(){
+  var c = $("spark"); if(!c) return;
+  var dpr = window.devicePixelRatio || 1;
+  var w = c.clientWidth || 400, h = 52;
+  c.width = Math.floor(w * dpr); c.height = Math.floor(h * dpr);
+  var ctx = c.getContext("2d"); ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, w, h);
+  ctx.strokeStyle = "rgba(255,255,255,.06)"; ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.moveTo(0, h - 8); ctx.lineTo(w, h - 8); ctx.stroke();
+  var v = S.series;
+  if(v.length < 2){
+    ctx.fillStyle = "rgba(255,255,255,.22)"; ctx.font = '12px "Microsoft YaHei UI",sans-serif';
+    ctx.fillText("延迟采样曲线（启动后实时绘制）", 6, h / 2 + 4); return;
+  }
+  var mn = Math.min.apply(null, v), mx = Math.max.apply(null, v), rng = Math.max(1, mx - mn);
+  var pad = 6;
+  function px(i){ return pad + (w - 2 * pad) * i / (v.length - 1); }
+  function py(val){ return (h - 14) - (h - 26) * (val - mn) / rng; }
+  var g = ctx.createLinearGradient(0, 0, 0, h);
+  g.addColorStop(0, "rgba(61,220,151,.30)"); g.addColorStop(1, "rgba(61,220,151,0)");
+  ctx.beginPath(); ctx.moveTo(px(0), py(v[0]));
+  for(var i = 1; i < v.length; i++) ctx.lineTo(px(i), py(v[i]));
+  ctx.lineTo(px(v.length - 1), h - 4); ctx.lineTo(px(0), h - 4); ctx.closePath(); ctx.fillStyle = g; ctx.fill();
+  ctx.beginPath(); ctx.moveTo(px(0), py(v[0]));
+  for(var j = 1; j < v.length; j++) ctx.lineTo(px(j), py(v[j]));
+  ctx.strokeStyle = "#3ddc97"; ctx.lineWidth = 2; ctx.stroke();
+  ctx.beginPath(); ctx.arc(px(v.length - 1), py(v[v.length - 1]), 3, 0, Math.PI * 2); ctx.fillStyle = "#3ddc97"; ctx.fill();
+}
+window.addEventListener("resize", function(){ try{ drawSpark(); if(lastCurve) renderCurve(null); }catch(e){} });
+
+function renderNodes(list){
+  var box = $("nodesBox");
+  if(!list || !list.length){ box.innerHTML = '<div class="empty">还没有记录 —— 刷线或点「测一次当前延迟」后会出现在这里</div>'; return; }
+  var h = '<div class="nrow nh"><span>节点</span><span>最低延迟</span><span>次数</span><span>最近</span></div>';
+  list.forEach(function(n){
+    var cls = n.ms <= 40 ? "good" : (n.ms <= 80 ? "mid" : "bad");
+    h += '<div class="nrow"><span class="mono">' + esc(n.ep) + '</span><b class="' + cls + '">' + (+n.ms).toFixed(1) + ' ms</b><span>' + (n.n || 0) + '</span><span class="muted">' + esc(n.last || "") + '</span></div>';
+  });
+  box.innerHTML = h;
+}
+
+function renderStatus(p){
+  S.game = !!p.game; S.conns = p.conns || [];
+  var tg = $("tagGame");
+  if(S.game){ tg.textContent = "已检测"; tg.className = "tag on"; } else { tg.textContent = "未运行"; tg.className = "tag off"; }
+  $("dotGame").className = "dot " + (S.game ? "ok" : "");
+  $("txtGame").textContent = S.game ? ("游戏运行中 · PID " + p.pid) : "游戏未运行";
+  if(!S.sampled){
+    var cs = S.conns.slice().sort(function(a, b){ return (a.ms < 0 ? 9999 : a.ms) - (b.ms < 0 ? 9999 : b.ms); });
+    if(cs.length){ $("nodeLine").textContent = cs[0].ip + ":" + cs[0].port + (cs[0].ms >= 0 ? (" · " + cs[0].ms.toFixed(0) + "ms") : ""); }
+    else if(!S.running){ $("nodeLine").textContent = "--"; }
+  }
+}
+
+/* ---------------- opt lists ---------------- */
+var CHIP = { on:["已开启","on"], off:["未应用","off"], na:["不适用","na"], ro:["只读","ro"] };
+function renderOpt(group, items){
+  var box = $("list-" + group); if(!box) return;
+  if(!items || !items.length){ box.innerHTML = '<div class="empty">没有数据</div>'; return; }
+  var h = "";
+  items.forEach(function(it){
+    var st = CHIP[it.state] || ["未知", "off"];
+    var btns = "";
+    if(it.canApply) btns += '<button class="btn sm primary" data-opt="apply" data-id="' + it.id + '">应用</button>';
+    if(it.canRevert) btns += '<button class="btn sm ghost" data-opt="revert" data-id="' + it.id + '">撤销</button>';
+    if(it.state === "ro" || it.state === "na"){
+      btns += '<button class="btn sm ghost" disabled>' + (it.state === "ro" ? "只读" : "不适用") + '</button>';
+    }
+    h += '<div class="item s-' + it.state + '">'
+      + '<div class="it-head"><span class="chip ' + st[1] + '">' + st[0] + '</span><span class="it-title">' + esc(it.title) + '</span><span class="lv lv-' + esc(it.level) + '">' + esc(it.level) + '</span></div>'
+      + '<div class="it-desc">' + esc(it.desc) + '</div>'
+      + '<div class="it-risk' + (it.level === "中风险" ? "" : " low") + '"><b>可能风险</b>' + esc(it.risk || "无") + '</div>'
+      + '<div class="it-foot"><span class="it-detail">' + esc(it.detail) + '</span><span class="btns">' + btns + '</span></div>'
+      + '</div>';
+  });
+  box.innerHTML = h;
+}
+
+/* ---------------- env ---------------- */
+/* ---------------- 固定节点 ---------------- */
+function renderPin(p){
+  if(!p) return;
+  var txt = "未固定";
+  if(p.ip){
+    txt = p.ip + ":" + p.port;
+    if(p.ms > 0) txt += " · " + (+p.ms).toFixed(1) + " ms";
+    if(p.at) txt += "（" + p.at + " 选定）";
+  }
+  $("pinNode").textContent = txt;
+  $("chkPin").checked = !!p.auto;
+}
+
+/* ---------------- DNS 实测排行 ---------------- */
+function renderDnsBench(p){
+  var box = $("dnsBox"); if(!box) return;
+  var btn = $("btnDnsBench"); if(btn){ btn.disabled = false; btn.textContent = "DNS 测速"; }
+  box.hidden = false;
+  var list = p.list || [];
+  $("dnsMeta").textContent = p.ok ? ("最快：" + p.best + "（" + (+p.bestMs).toFixed(1) + " ms）· " + (p.ts || "")) : ("全部超时 / 不可用 · " + (p.ts || ""));
+  var pin = $("btnPinDns"); if(pin){ pin.style.display = p.ok ? "" : "none"; pin.disabled = false; }
+  if(!list.length){ $("dnsList").innerHTML = '<div class="empty">没有结果</div>'; return; }
+  var h = '<div class="dns-row head"><span>#</span><span>DNS 服务器</span><span>名称</span><span>平均耗时</span><span>丢包</span></div>';
+  var rk = 0;
+  list.forEach(function(r){
+    var dead = r.avg < 0;
+    if(!dead) rk++;
+    var cls = dead ? "bad" : (r.avg <= 15 ? "good" : (r.avg <= 40 ? "mid" : "bad"));
+    var isBest = !dead && r.ip === p.best;
+    h += '<div class="dns-row' + (isBest ? ' best' : '') + '"><span class="rk">' + (dead ? '-' : rk) + '</span><span class="mono">' + esc(r.ip) + '</span><span class="nm">' + esc(r.name || "") + '</span>'
+      + '<span class="ms ' + cls + '">' + (dead ? "超时" : ((+r.avg).toFixed(1) + " ms")) + '</span>'
+      + '<span class="muted">' + (dead ? "100%" : ((r.loss || 0) + "%")) + '</span></div>';
+  });
+  $("dnsList").innerHTML = h;
+}
+
+function renderEnv(rows){
+  S2.envRows = rows || null;
+  var box = $("envRows");
+  if(!rows || !rows.length){ box.innerHTML = '<div class="empty">没有检测到数据</div>'; return; }
+  var h = "";
+  rows.forEach(function(r){
+    var v = r.v;
+    if(!S2.showPriv && PRIV_ENV_KEYS[r.k]) v = maskDigits(v);
+    h += '<div class="kvrow"><span class="k">' + esc(r.k) + '</span><span class="v">' + esc(v) + '</span></div>';
+  });
+  box.innerHTML = h;
+}
+function updateMonitor(p){
+  var cpu = Math.max(0, Math.min(100, p.cpu || 0));
+  $("barCpu").style.width = cpu + "%"; $("txtCpu").textContent = cpu.toFixed(1) + "%";
+  var gpu = p.gpuPct;
+  if(gpu == null || gpu < 0){ $("txtGpu").textContent = "--"; $("barGpu").style.width = "0%"; }
+  else { $("barGpu").style.width = Math.min(100, gpu) + "%"; $("txtGpu").textContent = (+gpu).toFixed(0) + "%"; }
+  var vd = p.vramDedMb, vs = p.vramSharedMb || 0, vt = p.vramTotalMb || 0;
+  if(vd != null && vd >= 0){
+    $("txtVram").textContent = Math.round(vd) + (vt > 0 ? " / " + vt : "") + " MB" + (vs > 0 ? ("（共享 " + Math.round(vs) + " MB）") : "");
+    $("barVram").style.width = (vt > 0 ? Math.min(100, (vd + vs) / vt * 100) : 0) + "%";
+  } else { $("txtVram").textContent = "--"; }
+  var mp = Math.max(0, Math.min(100, p.memPct || 0));
+  $("barMem").style.width = mp + "%"; $("txtMem").textContent = (p.memUsedGb || 0).toFixed(1) + " / " + (p.memTotalGb || 0).toFixed(1) + " GB";
+  var nm = p.netMbps, lm = p.linkMbps || 0;
+  if(nm == null || nm < 0){ $("txtNet").textContent = "--"; }
+  else { $("txtNet").textContent = (+nm).toFixed(1) + " Mbps" + (lm > 0 ? (" / " + Math.round(lm)) : ""); $("barNet").style.width = (lm > 0 ? Math.min(100, nm / lm * 100) : 0) + "%"; }
+  if(p.game){
+    var gm = p.gameMb || 0; $("txtGameMem").textContent = gm.toFixed(0) + " MB";
+    $("barGame").style.width = Math.min(100, gm / 60) + "%";
+    var gp = p.gamePrivMb || 0;
+    $("txtGamePriv").textContent = gp >= 1024 ? (gp / 1024).toFixed(1) + " GB" : Math.round(gp) + " MB";
+    $("barGamePriv").style.width = Math.min(100, gp / 32768 * 100) + "%";
+  } else {
+    $("txtGameMem").textContent = "未运行"; $("barGame").style.width = "0%";
+    $("txtGamePriv").textContent = "--"; $("barGamePriv").style.width = "0%";
+  }
+  var cg = p.commitGb || 0, cl = p.commitLimitGb || 0;
+  $("txtCommit").textContent = cg.toFixed(1) + " / " + cl.toFixed(1) + " GB";
+  $("barCommit").style.width = (cl > 0 ? Math.min(100, cg / cl * 100) : 0) + "%";
+  if(p.cores && p.cores.length){
+    var g = $("coreGrid");
+    if(g.children.length !== p.cores.length){
+      var hh = "";
+      for(var i = 0; i < p.cores.length; i++) hh += '<div class="corecell"><i></i><span>' + i + '</span></div>';
+      g.innerHTML = hh;
+    }
+    for(var j = 0; j < p.cores.length; j++){
+      var c = g.children[j]; var v = Math.max(0, Math.min(100, p.cores[j] || 0));
+      c.children[0].style.height = v + "%";
+      c.className = "corecell" + (v >= 85 ? " hot" : "");
+    }
+  }
+}
+
+/* ---------------- Wi-Fi / 路由 / MTU / 内存曲线 ---------------- */
+function renderWifi(p){
+  var t = $("wifiText"), a = $("wifiAdvice");
+  if(!p || !p.ok){ t.textContent = (p && p.msg) ? p.msg : "未检测到 Wi-Fi"; a.textContent = ""; return; }
+  t.innerHTML = "SSID <b>" + esc(p.ssid || "") + "</b> · " + esc(p.band || "") + " " + esc(p.radio || "") + " · 信道 <b>" + p.channel + "</b> · 信号 <b>" + p.signal + "%</b> · 接收/发送速率 " + esc(p.rx || "-") + " / " + esc(p.tx || "-") + " Mbps · 同信道可见邻居 <b>" + (p.neighbors < 0 ? "?" : p.neighbors) + "</b> 个（共可见 BSSID " + (p.totalBss || 0) + " 个）";
+  a.textContent = p.advice || "";
+}
+function renderTrace(p){
+  var b = $("btnTrace"); if(b){ b.disabled = false; b.textContent = "路由追踪到游戏网关"; }
+  $("traceText").textContent = p.ok ? ("目标 " + p.ip + "，共 " + (p.hops || []).length + " 跳") : (p.msg || "追踪失败");
+  var box = $("traceBox"); var h = "";
+  (p.hops || []).forEach(function(x, i){
+    var cls = x.ms >= 120 ? "very" : (x.ms >= 60 ? "slow" : "");
+    var jump = i > 0 ? (x.ms - p.hops[i - 1].ms) : 0;
+    var tip = (i > 0 && jump >= 30) ? ("← 比上一跳 +" + jump.toFixed(0) + " ms") : "";
+    h += '<div class="trace-row"><b>' + x.n + '</b><span>' + esc(x.ip || "*") + '</span><span class="ms ' + cls + '">' + (+x.ms).toFixed(1) + ' ms</span><span class="tip">' + tip + '</span></div>';
+  });
+  box.innerHTML = h;
+  $("traceVerdict").textContent = p.verdict || "";
+}
+var lastCurve = null;
+function renderCurve(p){
+  if(p) lastCurve = p;
+  p = lastCurve;
+  var c = $("memChart"); if(!c) return;
+  var s = (p && p.samples) || [];
+  var dpr = window.devicePixelRatio || 1;
+  var w = c.clientWidth || 400, h = 96;
+  c.width = Math.floor(w * dpr); c.height = Math.floor(h * dpr);
+  var ctx = c.getContext("2d"); ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, w, h);
+  if(s.length < 2){ ctx.fillStyle = "rgba(255,255,255,.25)"; ctx.font = '12px "Microsoft YaHei UI",sans-serif'; ctx.fillText("采样中…每 60 秒记一个点（打开本页随时取最新）", 8, h / 2 + 4); return; }
+  var maxV = 1;
+  s.forEach(function(x){ maxV = Math.max(maxV, x.cm / 1024, x.sc, x.fr); });
+  maxV = Math.ceil(maxV * 1.1);
+  var padL = 4, padR = 4, padT = 8, padB = 14;
+  function px(i){ return padL + (w - padL - padR) * i / (s.length - 1); }
+  function py(v){ return padT + (h - padT - padB) * (1 - v / maxV); }
+  ctx.strokeStyle = "rgba(255,255,255,.06)"; ctx.lineWidth = 1;
+  for(var g = 0; g <= 2; g++){ var gy = padT + (h - padT - padB) * g / 2; ctx.beginPath(); ctx.moveTo(0, gy); ctx.lineTo(w, gy); ctx.stroke(); }
+  function line(getter, color){
+    ctx.beginPath();
+    for(var i = 0; i < s.length; i++){ var y = py(getter(s[i])); if(i === 0) ctx.moveTo(px(i), y); else ctx.lineTo(px(i), y); }
+    ctx.strokeStyle = color; ctx.lineWidth = 1.8; ctx.stroke();
+  }
+  line(function(x){ return x.sc; }, "rgba(255,180,84,.9)");
+  line(function(x){ return x.cm / 1024; }, "#a78bfa");
+  line(function(x){ return x.fr; }, "#3ddc97");
+  var last = s[s.length - 1];
+  ctx.fillStyle = "rgba(255,255,255,.4)"; ctx.font = "10px Consolas,monospace";
+  ctx.fillText("上限 " + maxV + " GB · " + last.t + "：游戏提交 " + (last.cm / 1024).toFixed(1) + " GB / 可用 " + last.fr + " GB / 系统提交 " + last.sc + " GB", 6, h - 3);
+}
+
+/* ---------------- 百业战模式 / 帧时间 / 设置指引 ---------------- */
+var S2 = { battleOn:false, frameCurve:[], pendingGuide:false, guideText:'', showPriv:false, priv:null, envRows:null };
+
+/* ---------------- 敏感信息显隐（公网 IP 等，默认打码） ---------------- */
+function maskDigits(s){ return String(s == null ? "" : s).replace(/[0-9]/g, "*"); }
+function maskIp(ip){ var s = String(ip == null ? "" : ip); if(!s) return s; return s.replace(/[0-9]/g, "*"); }
+var PRIV_ENV_KEYS = { "本机 IP":1, "默认网关":1, "DNS 服务器":1, "系统代理 (WinINET)":1, "系统代理 (WinHTTP)":1 };
+function renderPriv(){
+  var p = S2.priv;
+  var hidden = !S2.showPriv;
+  var t1, t2;
+  if(!p){ t1 = "查询中…"; t2 = "查询中…"; }
+  else if(!p.ok){ t1 = "查询失败"; t2 = "查询失败"; }
+  else {
+    t1 = hidden ? maskIp(p.ip) : p.ip;
+    t2 = hidden ? maskIp(p.ip) : (p.ip + " · " + (p.area || "") + " · " + (p.isp || ""));
+  }
+  if($("pubIp")) $("pubIp").textContent = t1;
+  if($("pubIp2")) $("pubIp2").textContent = t2;
+  var lbl = S2.showPriv ? "🙈 隐藏" : "👁 显示";
+  if($("btnPrivToggle")) $("btnPrivToggle").textContent = lbl;
+  if($("btnPrivToggle2")) $("btnPrivToggle2").textContent = lbl;
+}
+function togglePriv(){
+  S2.showPriv = !S2.showPriv;
+  renderPriv();
+  if(S2.envRows) renderEnv(S2.envRows);
+  toast(S2.showPriv ? "已显示公网 IP 等敏感信息" : "已隐藏公网 IP 等敏感信息（打码）", "ok");
+}
+function renderBattleStatus(on){
+  S2.battleOn = !!on;
+  var pill = $("battleState");
+  if(pill){ pill.textContent = on ? "已开启" : "未开启"; pill.className = "pill" + (on ? " st-reconnected" : ""); }
+  if($("btnBattle")) $("btnBattle").style.display = on ? "none" : "";
+  if($("btnBattleExit")) $("btnBattleExit").style.display = on ? "" : "none";
+}
+function updateFrames(p){
+  if(!p) return;
+  if(p.on !== undefined && $("chkFrameMon")) $("chkFrameMon").checked = !!p.on;
+  if(p.curve && p.curve.length !== undefined) S2.frameCurve = p.curve || [];
+  if(typeof p.fps === "number"){
+    var has = p.fps > 0;
+    $("fFps").textContent = has ? Math.round(p.fps) : "--";
+    $("fMs").textContent = has ? (+p.ms).toFixed(1) : "--";
+    $("fLow").textContent = has ? Math.round(p.low) : "--";
+    $("fMax").textContent = has ? (+p.max).toFixed(1) : "--";
+    $("fSpk").textContent = has ? Math.round(p.spikes) : "--";
+    var msEl = $("fMs"); msEl.style.color = !has ? "" : (p.ms > 33 ? "#ff8a8a" : (p.ms > 20 ? "#ffc778" : "#6ee8b5"));
+    var loEl = $("fLow"); loEl.style.color = !has ? "" : (p.low < 45 ? "#ff8a8a" : (p.low < 75 ? "#ffc778" : "#6ee8b5"));
+    var spEl = $("fSpk"); spEl.style.color = !has ? "" : (p.spikes >= 5 ? "#ff8a8a" : (p.spikes >= 2 ? "#ffc778" : ""));
+  }
+  drawFrameChart();
+  var msg = "";
+  if(p.state === "noadmin" || p.state === "error") msg = p.msg || "不可用";
+  else if(p.state === "starting") msg = "正在启动帧时间采集…";
+  else if(p.on === false) msg = "帧时间监测未开启";
+  else if(p.fps === 0) msg = "等待游戏画面（游戏内需正常渲染，DXGI Present）";
+  else msg = (p.n != null ? ("采样 " + p.n + " 帧/秒 · 尖峰 = 帧时间 > 2× 中位数") : "实时（ETW 只读）");
+  if($("fMsg")) $("fMsg").textContent = msg;
+}
+function drawFrameChart(){
+  var c = $("fChart"); if(!c) return;
+  var dpr = window.devicePixelRatio || 1;
+  var w = c.clientWidth || 400, h = 46;
+  c.width = Math.floor(w * dpr); c.height = Math.floor(h * dpr);
+  var ctx = c.getContext("2d"); ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, w, h);
+  var v = S2.frameCurve || [];
+  if(v.length < 2){ ctx.fillStyle = "rgba(255,255,255,.2)"; ctx.font = '11px "Microsoft YaHei UI",sans-serif'; ctx.fillText("帧时间曲线（每秒平均 ms，最多 60 秒）", 6, h / 2 + 4); return; }
+  var mx = 1; v.forEach(function(x){ if(x > mx) mx = x; });
+  var top = Math.max(16.7, Math.ceil(mx));
+  function px(i){ return 4 + (w - 8) * i / (v.length - 1); }
+  function py(val){ return 4 + (h - 8) * (1 - val / top); }
+  ctx.strokeStyle = "rgba(255,255,255,.08)"; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(0, py(16.7)); ctx.lineTo(w, py(16.7)); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(px(0), py(v[0]));
+  for(var i = 1; i < v.length; i++) ctx.lineTo(px(i), py(v[i]));
+  ctx.strokeStyle = "#4f9cff"; ctx.lineWidth = 1.8; ctx.stroke();
+  ctx.fillStyle = "rgba(255,255,255,.35)"; ctx.font = "10px Consolas,monospace";
+  ctx.fillText("峰值 " + mx.toFixed(1) + " ms", 6, 12);
+}
+
+var GUIDE_STEPS = [
+  { sec:"一、游戏内设置（照着点一遍，做完永久保存，不用再做第二次）" },
+  { tag:"游戏内", cls:"tg-game", path:["Esc","设置","游戏"], t:"打开设置，点到「游戏」",
+    x:"在游戏里按键盘左上角的 Esc → 点「设置」→ 点最上面一排金色的「游戏」。",
+    plain:"Esc → 设置 → 顶部标签「游戏」" },
+  { tag:"游戏内", cls:"tg-game", path:["游戏","往下拉","百业战性能设置","百业战性能模式"], t:"「百业战性能模式」选「极低」", val:"极低",
+    x:"在「百业战性能设置」这一栏里，点最上面的下拉框，选「极低」。",
+    plain:"游戏 → 百业战性能设置 → 百业战性能模式 → 选「极低」" },
+  { tag:"游戏内", cls:"tg-game", path:["百业战性能设置","同屏玩家人数上限"], t:"「同屏玩家人数上限」拖到最左（5）", val:"5",
+    x:"按住那条长条滑块的黑色三角，往左拖到头。",
+    plain:"同屏玩家人数上限 → 滑块拖到最左（5）" },
+  { tag:"游戏内", cls:"tg-game", path:["百业战性能设置","特效数量"], t:"「特效数量」选「低」", val:"低",
+    x:"点这一行右边的下拉框，选「低」。",
+    plain:"特效数量 → 低" },
+  { tag:"游戏内", cls:"tg-game", path:["百业战性能设置","其他玩家受击表现"], t:"「其他玩家受击表现」选「低」", val:"低",
+    x:"点这一行右边的下拉框，选「低」。",
+    plain:"其他玩家受击表现 → 低" },
+  { tag:"游戏内", cls:"tg-game", path:["百业战性能设置","同屏玩家外观精简"], t:"「同屏玩家外观精简」点「开启」", val:"开启",
+    x:"点右边那个「开启」按钮，按钮变深色就是开了。",
+    plain:"同屏玩家外观精简 → 开启" },
+  { tag:"游戏内", cls:"tg-game", path:["百业战性能设置","其他玩家同模"], t:"「其他玩家同模」点「开启」", val:"开启",
+    x:"点右边那个「开启」按钮。",
+    plain:"其他玩家同模 → 开启" },
+  { tag:"游戏内", cls:"tg-game", path:["百业战性能设置","百业战-人墙交互"], t:"「百业战-人墙交互」点「开启」", val:"开启",
+    x:"点右边那个「开启」按钮。",
+    plain:"百业战-人墙交互 → 开启" },
+  { tag:"游戏内", cls:"tg-game", path:["游戏","往下拉","竞技玩法特效半透"], t:"「竞技玩法特效半透」三项设成 中 / 中 / 强", val:"中 / 中 / 强",
+    x:"自身技能特效半透强度 →「中」；队友技能特效半透强度 →「中」；非队友技能特效半透强度 →「强」。",
+    plain:"游戏 → 竞技玩法特效半透 → 自身=中、队友=中、非队友=强" },
+  { sec:"二、NVIDIA 设置（只剩 2 步）" },
+  { tag:"NVIDIA", cls:"tg-nv", path:["NVIDIA App","图形","程序设置","燕云十六声"], t:"「低延迟模式」选「超高」", val:"超高",
+    x:"右下角托盘里找到绿色的 NVIDIA 图标 → 右键 → 点「NVIDIA App」（没有的话：桌面空白处右键 → NVIDIA 控制面板 → 管理 3D 设置 → 程序设置）→ 在程序列表里点「燕云十六声 / yysls.exe」→ 找到「低延迟模式」→ 选「超高」。",
+    plain:"NVIDIA App → 图形 → 程序设置 → 燕云十六声 → 低延迟模式 → 超高" },
+  { tag:"NVIDIA", cls:"tg-nv", path:["NVIDIA App","左下角齿轮 设置"], t:"关掉 信息浮层(Alt+Z) / 游戏滤镜 / 即时重放", val:"全部关闭",
+    x:"NVIDIA App 左下角齿轮「设置」→ 关掉「NVIDIA 信息浮层」；再按一次 Alt+Z → 点「设置」→ 把「游戏滤镜」「即时重放」关掉。",
+    plain:"NVIDIA App → 设置 → 关闭信息浮层 / 游戏滤镜 / 即时重放" },
+  { sec:"三、如果照着设完还卡，再动这个（可选，不卡就不用管）" },
+  { tag:"游戏内", cls:"tg-game", path:["游戏","画面"], t:"（可选）到「画面」标签把画质调低一档", val:"低一档",
+    x:"顶部标签点「画面」→ 有「渲染精度 / 分辨率」就往 85% 左右调；有 DLSS / FSR 就选「性能」；有「帧生成」关掉；有「NVIDIA Reflex」打开。",
+    plain:"可选：画面标签 → 渲染精度 85% 左右 / DLSS 性能档 / 关帧生成 / 开 Reflex" }
+];
+
+var AUTO_PREVIEW = [
+  "系统：电源高性能 · 游戏进程高优先级 · 绑大核 · 关全屏优化 / GameDVR · 游戏模式",
+  "内存：战前整理一次游戏内存（只整理燕云）；看门狗阈值自动放宽",
+  "监测：开启战斗帧时间监测（FPS / 帧时间 / 1% low / 掉帧尖峰）",
+  "NVIDIA 驱动 3D 设置：最大预渲染帧数=1 · 电源管理模式=最高性能优先 · 着色器缓存≥10GB · 纹理过滤质量=高性能 · 垂直同步=关"
+];
+
+var AMD_STEPS = [
+  { tag:"AMD", cls:"tg-nv", path:["桌面右键","AMD Software: Adrenalin Edition","游戏","燕云十六声"], t:"打开 AMD 面板，选中燕云十六声", val:"",
+    x:"桌面空白处右键 → 点「AMD Software: Adrenalin Edition」（或右下角红色 AMD 图标右键 → 打开）；顶部点「游戏」→ 在列表里找「燕云十六声」，没有就点右上角「添加」→ 选中游戏目录里的 yysls.exe。",
+    plain:"AMD Software: Adrenalin Edition → 游戏 → 燕云十六声" },
+  { tag:"AMD", cls:"tg-nv", path:["图形","Radeon Anti-Lag"], t:"「Radeon Anti-Lag」设为「启用」", val:"启用",
+    x:"在游戏右边的「图形」设置里找（AMD 中文选项名可能略有不同，认英文名 Radeon Anti-Lag）。",
+    plain:"图形 → Radeon Anti-Lag → 启用" },
+  { tag:"AMD", cls:"tg-nv", path:["图形","Radeon Boost / Radeon Chill"], t:"「Radeon Boost」「Radeon Chill」都关掉", val:"关闭",
+    x:"这两项会动态降分辨率/限帧，对拼招手感不好，全部改成「关闭」。",
+    plain:"图形 → Radeon Boost 关闭、Radeon Chill 关闭" },
+  { tag:"AMD", cls:"tg-nv", path:["图形","垂直刷新同步"], t:"「垂直刷新同步」设为「始终关闭」", val:"始终关闭",
+    x:"有 G-Sync/FreeSync 显示器也建议关；如果没有这一项就跳过。",
+    plain:"图形 → 垂直刷新同步 → 始终关闭" },
+  { tag:"AMD", cls:"tg-nv", path:["图形","纹理过滤质量"], t:"「纹理过滤质量」设为「性能」", val:"性能",
+    x:"点这一行的下拉框，选「性能」（不想动画质也可保留默认）。",
+    plain:"图形 → 纹理过滤质量 → 性能" },
+  { tag:"AMD", cls:"tg-nv", path:["图形","帧率目标控制"], t:"「帧率目标控制」设为「关闭」或「144」", val:"关闭/144",
+    x:"有这一项就设成关闭（或 144）；顺手把「Radeon 图像锐化」之类保持默认即可。",
+    plain:"图形 → 帧率目标控制 → 关闭（或 144）" },
+  { tag:"AMD", cls:"tg-nv", path:["设置","偏好设置"], t:"关掉 AMD 录像/叠加层", val:"全部关闭",
+    x:"AMD 面板顶部齿轮「设置」→ 关掉「游戏内叠加」（Alt+R）、「录制 / 即时回放」。",
+    plain:"设置 → 关闭游戏内叠加 / 录制" }
+];
+
+function pickGuideSteps(p){
+  var gpu = "";
+  if(p && p.checks){ for(var i = 0; i < p.checks.length; i++){ if(p.checks[i].k === "显卡"){ gpu = String(p.checks[i].v || ""); break; } } }
+  if(!/AMD|RADEON/i.test(gpu)) return GUIDE_STEPS;
+  var out = [], inNv = false;
+  GUIDE_STEPS.forEach(function(g){
+    if(g.sec){
+      if(g.sec.indexOf("NVIDIA") >= 0){
+        out.push({ sec:"二、AMD 显卡设置（AMD Software: Adrenalin Edition，只需设一次）" });
+        AMD_STEPS.forEach(function(a){ out.push(a); });
+        inNv = true;
+      } else { out.push(g); inNv = false; }
+      return;
+    }
+    if(inNv && g.tag === "NVIDIA") return;
+    out.push(g);
+  });
+  return out;
+}
+
+function guideChecksHtml(p){
+  var h = "";
+  if(p && p.checks && p.checks.length){
+    p.checks.forEach(function(c){
+      h += '<div class="gchk' + (c.ok ? '' : ' no') + '">' + (c.ok ? '✓ ' : '✗ ') + esc(c.k) + '：' + esc(c.v) + '</div>';
+    });
+  }
+  return h;
+}
+
+function openGuide(p){
+  if(p && (p.checks || p.results)) S2.lastGuide = p;
+  p = p || S2.lastGuide || {};
+  var plain = [];
+  var h = '';
+
+  /* ---------- ① 已自动设置（绿色置顶） ---------- */
+  h += '<div class="gauto"><div class="gauto-h">✅ 已自动设置 —— 下面这些不用你动手</div><div class="gauto-list">';
+  plain.push('【✅ 已自动设置，不用动手】');
+  if(p.results && p.results.length){
+    p.results.forEach(function(s){
+      var skip = /跳过|失败|未生效|不接受|无法/.test(s);
+      h += '<div class="gauto-i' + (skip ? ' skip' : '') + '">' + (skip ? '· ' : '✓ ') + esc(s) + '</div>';
+      plain.push((skip ? '  · ' : '  ✓ ') + s);
+    });
+  } else if(p.trim){
+    h += '<div class="gauto-i">✓ ' + esc(p.trim) + '</div>'; plain.push('  ✓ ' + p.trim);
+  } else {
+    h += '<div class="gauto-i">点「进入百业战模式」后，小助手会自动做好这些：</div>';
+    AUTO_PREVIEW.forEach(function(s){ h += '<div class="gauto-i">· ' + esc(s) + '</div>'; plain.push('  · ' + s); });
+  }
+  if(p.trim && p.results && p.results.length){ h += '<div class="gauto-i">✓ ' + esc(p.trim) + '</div>'; plain.push('  ✓ ' + p.trim); }
+  h += '</div>';
+  if(p.checks && p.checks.length){ h += '<div class="gauto-sub">自检：</div><div class="gauto-checks">' + guideChecksHtml(p) + '</div>'; }
+  h += '<div class="gauto-fine">退出「百业战模式」时，上面这些会自动还原（你原来自己开过的不会被动）。</div></div>';
+
+  /* ---------- ② 手动步骤（橙色高亮 + 点击路径） ---------- */
+  var STEPS = pickGuideSteps(p);
+  h += '<div class="gmanual-h">👇 需要你手动点的（共 ' + STEPS.filter(function(g){ return !g.sec; }).length + ' 步，照着一步一步点就行）</div>';
+  plain.push(''); plain.push('【👇 需要你手动点】');
+  var no = 0;
+  STEPS.forEach(function(g){
+    if(g.sec){
+      h += '<div class="gsec">' + esc(g.sec) + '</div>';
+      plain.push(''); plain.push(g.sec);
+      return;
+    }
+    no++;
+    var pathHtml = '<div class="gpath">';
+    g.path.forEach(function(seg, i){
+      if(i > 0) pathHtml += '<span class="garr">→</span>';
+      pathHtml += '<kbd>' + esc(seg) + '</kbd>';
+    });
+    pathHtml += '</div>';
+    h += '<div class="gstep man"><span class="gnum man">' + no + '</span><div class="gmain">'
+      + pathHtml
+      + '<div class="gtitle">' + esc(g.t) + (g.val ? ' <span class="gval">' + esc(g.val) + '</span>' : '') + '</div>'
+      + '<div class="gtext">' + esc(g.x) + '</div>'
+      + '</div><span class="gtag ' + g.cls + '">' + esc(g.tag) + '</span></div>';
+    plain.push(no + '. [' + g.tag + '] ' + g.plain + '  —— ' + g.x);
+  });
+
+  /* ---------- ③ 专业说明（折叠） ---------- */
+  h += '<details class="gpro"><summary>为什么要这样设？（专业说明，可不看）</summary><div class="gpro-b">'
+    + '<p><b>自动设置怎么生效：</b>系统项改注册表 / 电源计划 / 进程优先级 / CPU 亲和性；NVIDIA 项通过 NVAPI 的 DRS 接口写入显卡驱动的程序配置档（与 NVIDIA 控制面板「程序设置」是同一份数据），低延迟模式在当前驱动(621.40)拒绝程序化写入，所以留成手动一步。</p>'
+    + '<p><b>为什么游戏内画质不自动改：</b>画质数据在游戏加密配置 / 服务器侧（本地 Graphics.bin 等为加密数据、LocalDB 被游戏锁定），小助手不碰游戏数据区（避免被反作弊判异常或被游戏覆盖），所以列成精确步骤 —— 只要设一次就永久保存。</p>'
+    + '<p><b>战斗帧时间监测：</b>ETW 实时读取游戏进程的 DXGI Present 事件，只读采集，不注入、不读游戏内存；1% low = 帧时间 99 百分位换算的 FPS，掉帧尖峰 = 帧时间超过 2× 中位数的次数。</p>'
+    + '</div></details>';
+  S2.guideText = plain.join('\n');
+
+  var wrap = $("guideWrap");
+  wrap.hidden = false;
+  wrap.innerHTML = '<div class="guide-panel"><div class="guide-h"><b>百业战模式 · 设置指引</b>'
+    + '<span class="grow"></span><button class="mini" id="btnGuideCopy">复制全部步骤</button><button class="mini" id="btnGuideClose">收起</button>'
+    + '<span class="muted">绿色 = 小助手已自动设好，不用管；橙色 = 需要你手动点（照着标签一路点下去就行）。本面板不置顶、不抢焦点，可随时切到游戏 / NVIDIA App，回来再看。</span></div>'
+    + '<div class="guide-body">' + h + '</div></div>';
+  $("btnGuideClose").onclick = closeGuide;
+  $("btnGuideCopy").onclick = copyGuide;
+}
+
+function closeGuide(){ var w = $("guideWrap"); w.hidden = true; w.innerHTML = ""; }
+function copyGuide(){
+  var t = S2.guideText || "";
+  try{
+    if(navigator.clipboard && navigator.clipboard.writeText){ navigator.clipboard.writeText(t).then(function(){ toast("已复制全部步骤到剪贴板", "ok"); }, function(){ copyGuideFallback(t); }); return; }
+  }catch(e){}
+  copyGuideFallback(t);
+}
+function copyGuideFallback(t){
+  try{
+    var ta = document.createElement("textarea"); ta.value = t; ta.style.position = "fixed"; ta.style.left = "-9999px";
+    document.body.appendChild(ta); ta.select(); var ok = document.execCommand("copy"); ta.remove();
+    toast(ok ? "已复制全部步骤到剪贴板" : "复制失败，请手动选择文字", ok ? "ok" : "warn");
+  }catch(e){ toast("复制失败", "warn"); }
+}
+
+/* ---------------- message dispatch ---------------- */
+function onMsg(m){
+  if(!m) return; var k = m.kind, p = m.payload || {};
+  switch(k){
+    case "hello":
+      S.admin = !!p.admin; S.best = null;
+      $("txtAdmin").textContent = S.admin ? "管理员权限已就绪" : "普通权限（刷线需管理员）";
+      $("dotAdmin").className = "dot " + (S.admin ? "ok" : "warn");
+      if(p.gapMs) $("pGap").value = p.gapMs;
+      if(p.sampleCount) $("pSamples").value = p.sampleCount;
+      $("pMem").checked = !!p.useMemory;
+      $("pAuto").checked = (p.autoStop !== false);
+      if(p.autoWindow) $("pAutoWin").value = p.autoWindow;
+      if(p.autoMargin != null) $("pMargin").value = p.autoMargin;
+      $("hkName").textContent = p.hotkey || "未设置";
+      $("chkOptGuard").checked = !!p.optGuard;
+      $("chkMemGuard").checked = !!p.memGuard;
+      $("chkHud").checked = !!p.hudOn;
+      $("hudMs").textContent = !p.hudOn ? "未启用" : (p.hudRect ? "已开启，等读数…" : "未标定");
+      if(p.memAlert !== undefined) $("chkMemAlert").checked = !!p.memAlert;
+      $("selRemind").value = String(p.restartRemindMin != null ? p.restartRemindMin : 120);
+      renderPin(p.pin);
+      if(p.topoHybrid) $("coreHint").textContent = "（编号从 0 起：逻辑 0~" + (p.topoP - 1) + " 为大核 P 核，" + p.topoP + "~" + (p.topoLogical - 1) + " 为小核 E 核）";
+      else $("coreHint").textContent = "（" + (p.topoLogical || "?") + " 个逻辑处理器，未检测到大小核）";
+      $("chkAuto").checked = !!p.autostart;
+      if($("chkFrameMon")) $("chkFrameMon").checked = !!p.frameMon;
+      renderBattleStatus(!!p.battleOn);
+      if(p.wgLoose != null) $("wgLoose").value = p.wgLoose;
+      if(p.wgStrong != null) $("wgStrong").value = p.wgStrong;
+      if(p.wgCommit != null) $("wgCommit").value = p.wgCommit;
+      bridgeSend({cmd:"battle.status"});
+      bridgeSend({cmd:"status"}); bridgeSend({cmd:"nodes.list"}); bridgeSend({cmd:"publicip"});
+      bridgeSend({cmd:"opt.list", group:"net"}); bridgeSend({cmd:"opt.list", group:"sys"});
+      bridgeSend({cmd:"env.get"});
+      log("info", "核心已连接 · 请确保燕云十六声已进入角色后再启动刷线");
+      break;
+    case "state":
+      setState(p.state, p.detail);
+      if(p.state === "idle" || p.state === "error" || p.state === "stopped"){ if(S.running) setRunning(false); }
+      break;
+    case "sample":
+      S.sampled = true;
+      var avg = +p.avg, jit = +p.jitter, loss = +p.loss;
+      $("gVal").textContent = avg >= 0 ? avg.toFixed(1) : "--";
+      $("mJitter").textContent = jit >= 0 ? jit.toFixed(1) : "--";
+      $("mMin").textContent = p.min >= 0 ? (+p.min).toFixed(1) : "--";
+      $("mMax").textContent = p.max >= 0 ? (+p.max).toFixed(1) : "--";
+      $("mLoss").textContent = loss.toFixed(1);
+      $("nodeLine").textContent = p.ip + ":" + p.port;
+      S.series.push(avg); if(S.series.length > 160) S.series.shift();
+      $("mSamples").textContent = (parseInt($("mSamples").textContent, 10) || 0) + 1;
+      if(avg >= 0 && (S.best == null || avg < S.best)) S.best = avg;
+      $("mBest").textContent = S.best != null ? S.best.toFixed(1) : "--";
+      drawSpark();
+      break;
+    case "attempt": S.attempts = p.n; $("mAtt").textContent = p.n; log("info", "第 " + p.n + " 轮：准备断开当前线路"); break;
+    case "gap": $("gSub").textContent = "间隔 " + p.ms + " ms 后断开当前线路"; break;
+    case "relayblocked": log("warn", "已拦截 " + (p.ips || []).join(" / ") + "，强制断开连接 " + (p.killed || 0) + " 条"); break;
+    case "result":
+      setRunning(false);
+      if(p.auto){
+        log("success", "已自动停止：共断线 " + (p.attempts || 0) + " 轮 · 达到最低线路 " + (+(p.autoAvg || p.avg) || 0).toFixed(1) + " ms · 用时 " + (p.elapsed || 0) + " 秒");
+      } else {
+        log("success", "已停止：共断线 " + (p.attempts || 0) + " 轮 · 本次最低 " + (+p.avg || 0).toFixed(1) + " ms · 用时 " + (p.elapsed || 0) + " 秒");
+        toast("已停止 · 本次最低 " + (+p.avg || 0).toFixed(1) + " ms", "ok");
+      }
+      break;
+    case "autostop":
+      setRunning(false);
+      $("gSub").textContent = "已刷到更低的线路延迟，自动停止（新线路 " + p.ip + ":" + p.port + "）";
+      toast("已刷到更低线路延迟并自动停止：" + p.ip + ":" + p.port + " 实测 " + (+p.avg).toFixed(1) + " ms（前 " + p.window + " 轮最低 " + (+p.prevMin).toFixed(1) + " ms）", "ok");
+      break;
+    case "hotkey":
+      if(p.action === "stop"){ setRunning(false); log("warn", "已按 " + p.text + " 停止刷线"); toast("已按 " + p.text + " 停止刷线", "warn"); }
+      else if(p.action === "idle"){ toast("按了 " + p.text + "，当前没在刷线"); }
+      else {
+        $("hkName").textContent = p.name || "未设置";
+        toast(p.msg || "", p.ok ? "ok" : "warn");
+      }
+      break;
+    case "repairdone":
+      {
+        var rm = p.msgs || [];
+        rm.forEach(function(s){ log("success", s); });
+        toast(rm.length ? ("一键修复：" + rm[rm.length - 1]) : "一键修复完成", "ok");
+        break;
+      }
+    case "diagexport":
+      if(p.ok){ log("success", "诊断报告已导出：" + p.path); toast("诊断报告已导出到：\n" + p.path, "ok"); }
+      else toast("导出失败：" + (p.msg || ""), "bad");
+      break;
+    case "gamelaunch":
+      log(p.ok ? "success" : "warn", p.msg || "");
+      toast(p.msg || "", p.ok ? "ok" : "warn");
+      break;
+    case "optguard":
+      $("chkOptGuard").checked = !!p.on;
+      toast(p.on ? "已开启优化项守护：已应用的项被系统改回会自动恢复" : "已关闭优化项守护", p.ok ? "ok" : "bad");
+      break;
+    case "pin": renderPin(p); break;
+    case "hudcfg":
+      $("chkHud").checked = !!p.on;
+      if(!p.on){ $("hudMs").textContent = "未启用"; $("hudMs").style.color = ""; }
+      else if(!p.rect){ $("hudMs").textContent = "未标定"; }
+      break;
+    case "hudcal":
+      if(p.ok) toast("已保存区域（" + p.rect + "）；当前识别：" + ((p.test && p.test.ok) ? (p.test.ms + " ms") : "未读到数字（请确认游戏在前台并显示 xx ms，可点「读一次」再试）"), (p.test && p.test.ok) ? "ok" : "warn");
+      else toast(p.msg || "已取消框选", "warn");
+      break;
+    case "hudms":
+      if(p.ok){ $("hudMs").textContent = p.ms + " ms"; $("hudMs").style.color = "#6ee8b5"; }
+      else { $("hudMs").textContent = p.msg ? ("读不到：" + p.msg) : "读不到"; $("hudMs").style.color = "var(--warn)"; }
+      break;
+    case "pintoast": toast(p.msg || "", p.kind || "ok"); break;
+    case "gametrim": toast(p.msg || "", p.ok ? "ok" : "warn"); log(p.ok ? "success" : "info", p.msg || ""); break;
+    case "memguard": if($("chkMemGuard")) $("chkMemGuard").checked = !!p.on; break;
+    case "memcfg":
+      $("chkMemAlert").checked = !!p.memAlert;
+      $("selRemind").value = String(p.restartRemindMin);
+      if(p.wgLoose != null) $("wgLoose").value = p.wgLoose;
+      if(p.wgStrong != null) $("wgStrong").value = p.wgStrong;
+      if(p.wgCommit != null) $("wgCommit").value = p.wgCommit;
+      break;
+    case "memcurve": renderCurve(p); break;
+    case "wifi": renderWifi(p); break;
+    case "trace": renderTrace(p); break;
+    case "mtu": $("mtuVerdict").textContent = (p.ok ? "MTU 探测：" : "") + (p.msg || ""); toast(p.msg || "MTU 探测完成", p.ok ? "ok" : "warn"); break;
+    case "gamerestart": toast(p.msg || "", p.ok ? "ok" : "warn"); log(p.ok ? "success" : "warn", p.msg || ""); break;
+    case "nodes": renderNodes(p); break;
+    case "log": log(p.level, p.msg); break;
+    case "status": renderStatus(p); break;
+    case "optlist": renderOpt(p.group, p.items); break;
+    case "optdone":
+      if($("btnPinDns")) $("btnPinDns").disabled = false;
+      if(p.all){
+        var msgs = p.msgs || [];
+        if(!msgs.length){ toast("没有需要处理的项", ""); }
+        else { msgs.forEach(function(s){ log("success", s); }); toast("完成 " + msgs.length + " 项：" + msgs[0].slice(0, 40) + (msgs.length > 1 ? " …" : ""), "ok"); }
+      } else {
+        if(p.msg) { log(p.msg.indexOf("失败") >= 0 ? "error" : "success", p.msg); toast(p.msg, p.msg.indexOf("失败") >= 0 ? "bad" : "ok"); }
+      }
+      break;
+    case "actiondone": log("success", p.msg); toast(p.msg, "ok"); break;
+    case "env": renderEnv(p.rows); break;
+    case "publicip":
+      S2.priv = p;
+      renderPriv();
+      break;
+    case "monitor": updateMonitor(p); break;
+    case "jitterprogress":
+      $("jBar").style.width = Math.max(0, Math.min(100, (p.t || 0) / 10)) + "%";
+      $("jText").textContent = "体检中 " + p.elapsed + " / " + p.total + " 秒 · 已采 " + p.samples + " 轮";
+      break;
+    case "jitterdone":
+      $("btnJitter").disabled = false; $("btnJitter").textContent = "再测一次（30 秒）";
+      $("jBar").style.width = "100%";
+      $("jText").textContent = "体检完成";
+      $("jNums").innerHTML = "路由器段 <b>" + fmt(p.gw) + "</b>ms（最高 " + fmt(p.gwMax) + " · 尖峰 " + p.gwPeaks + "）　公网段 <b>" + fmt(p.pub) + "</b>ms（最高 " + fmt(p.pubMax) + " · 尖峰 " + p.pubPeaks + "）　游戏段 <b>" + fmt(p.game) + "</b>ms（最高 " + fmt(p.gameMax) + " · 尖峰 " + p.gamePeaks + "）";
+      $("jVerdict").textContent = p.verdict || "";
+      log("info", "线路体检：" + (p.verdict || ""));
+      break;
+    case "autostart":
+      $("chkAuto").checked = !!p.on;
+      toast(p.ok ? (p.on ? "已开启开机自启" : "已关闭开机自启") : "设置开机自启失败（被安全软件拦截？）", p.ok ? "ok" : "bad");
+      break;
+    case "dnsbench":
+      renderDnsBench(p);
+      bridgeSend({cmd:"opt.list", group:"net"});
+      break;
+    case "battle":
+      if(p.ok && p.on){
+        renderBattleStatus(true);
+        openGuide(p);
+        if(p.results) p.results.forEach(function(s){ log("info", "百业战模式：" + s); });
+        if(p.trim) log("info", "百业战模式：" + p.trim);
+        toast("已进入百业战模式 · 右侧已弹出设置指引（不置顶，可随时收起）", "ok");
+      } else if(p.ok){
+        renderBattleStatus(false);
+        closeGuide();
+        (p.msgs || []).forEach(function(s){ log("info", "百业战模式：" + s); });
+        toast("已退出百业战模式并还原本次自动项", "ok");
+      } else {
+        toast(p.msg || "操作失败", "bad");
+      }
+      break;
+    case "battlestatus":
+      renderBattleStatus(!!(p.status && p.status.on));
+      if(S2.pendingGuide){ S2.pendingGuide = false; openGuide(p); }
+      break;
+    case "framemon":
+      updateFrames(p); break;
+    case "frames":
+      updateFrames(p); break;
+  }
+}
+
+/* ---------------- events ---------------- */
+$("btnStart").onclick = function(){
+  if(S.running){ bridgeSend({cmd:"relay.stop"}); return; }
+  if(!S.admin){ toast("当前不是管理员权限，刷线需要管理员（请以管理员身份运行）", "bad"); }
+  if(!S.game){ toast("还没检测到燕云十六声（yysls.exe）—— 请先进入游戏角色", "warn"); }
+  var gap = parseInt($("pGap").value, 10) || 1500; gap = Math.max(300, Math.min(10000, gap));
+  var samples = parseInt($("pSamples").value, 10) || 10; samples = Math.max(2, Math.min(40, samples));
+  var autoWin = parseInt($("pAutoWin").value, 10) || 20; autoWin = Math.max(2, Math.min(99, autoWin));
+  var autoMargin = parseFloat($("pMargin").value); if(isNaN(autoMargin) || autoMargin < 0) autoMargin = 0; if(autoMargin > 100) autoMargin = 100;
+  var autoOn = $("pAuto").checked;
+  $("pGap").value = gap; $("pSamples").value = samples; $("pAutoWin").value = autoWin; $("pMargin").value = autoMargin;
+  S.series = []; S.attempts = 0; S.best = null; S.sampled = false;
+  $("mAtt").textContent = "0"; $("mBest").textContent = "--"; $("mSamples").textContent = "0";
+  drawSpark(); setRunning(true); setState("init", "");
+  log("info", "开始自动刷线：断线间隔 " + gap + " ms · 采样点数 " + samples + " · " + ($("pMem").checked ? "记录节点" : "不记录节点") + (autoOn ? (" · 刷到前 " + autoWin + " 轮最低（低出 ≥ " + autoMargin + " ms）自动停并弹窗") : " · 未启用自动停止"));
+  bridgeSend({cmd:"relay.start", gapMs:gap, sampleCount:samples, useMemory:$("pMem").checked, autoStop:autoOn, autoWindow:autoWin, autoMargin:autoMargin});
+};
+$("btnBase").onclick = function(){
+  if(!S.game){ toast("请先启动游戏并进入角色", "warn"); return; }
+  toast("正在测当前线路延迟…");
+  bridgeSend({cmd:"baseline"});
+};
+$("btnClearLog").onclick = function(){ $("logBox").innerHTML = ""; };
+$("btnPinDns").onclick = function(){
+  var b = $("btnPinDns"); if(b.disabled) return; b.disabled = true;
+  toast("正在应用：测速并固定最快 DNS…");
+  bridgeSend({cmd:"opt.apply", id:"fastdns"});
+  setTimeout(function(){ try{ b.disabled = false; }catch(e){} }, 12000);
+};
+$("chkAuto").onchange = function(){ bridgeSend({cmd:"autostart", on:this.checked}); };
+$("chkPin").onchange = function(){ bridgeSend({cmd:"pinauto.set", on:this.checked}); toast(this.checked ? "已开启自动回连固定节点" : "已关闭自动回连（固定节点保留，但不再强制切回）", "ok"); };
+$("btnUnpin").onclick = function(){ bridgeSend({cmd:"pin.clear"}); toast("已取消固定节点"); };
+$("chkHud").onchange = function(){ bridgeSend({cmd:"hud.set", on:this.checked}); toast(this.checked ? "已启用游戏内延迟识别（屏幕 OCR）；如未标定请点「框选区域」" : "已关闭游戏内延迟识别", "ok"); };
+$("btnHudRead").onclick = function(){ bridgeSend({cmd:"hud.read"}); };
+$("btnHudCal").onclick = function(){ toast("窗口即将隐藏：请在游戏画面上点一下让它回到前台，再按住左键框选左下角「xx ms」那一块（右键/Esc 取消）"); setTimeout(function(){ bridgeSend({cmd:"hud.calibrate"}); }, 700); };
+$("btnPinCur").onclick = function(){ toast("正在锁定当前线路…"); bridgeSend({cmd:"pin.current"}); };
+$("chkOptGuard").onchange = function(){ bridgeSend({cmd:"optguard.set", on:this.checked}); };
+$("btnClearNodes").onclick = function(){ bridgeSend({cmd:"nodes.clear"}); toast("已清空实测节点记录"); };
+$("btnRepairAll").onclick = function(){ toast("正在还原全部改动并清理残留规则…"); bridgeSend({cmd:"repair.all"}); };
+$("btnDiag").onclick = function(){ toast("正在生成诊断报告…"); bridgeSend({cmd:"diag.export"}); };
+$("btnTrimGame").onclick = function(){ toast("正在整理游戏内存…（只降物理占用，提交内存不变）"); bridgeSend({cmd:"game.trim"}); };
+$("chkMemGuard").onchange = function(){ bridgeSend({cmd:"memguard.set", on:this.checked}); toast(this.checked ? "已开启内存看门狗（分级整理 + 每分钟记内存曲线到 memory.log）" : "已关闭内存看门狗", "ok"); };
+$("chkMemAlert").onchange = function(){ bridgeSend({cmd:"mem.cfg", key:"memAlert", on:this.checked}); toast(this.checked ? "已开启内存预警" : "已关闭内存预警", "ok"); };
+$("selRemind").onchange = function(){ bridgeSend({cmd:"mem.cfg", key:"restartRemindMin", value: parseInt(this.value, 10) || 0}); toast(this.value === "0" ? "已关闭重启提醒" : ("已设置连续游玩 " + this.value + " 分钟提醒重启游戏"), "ok"); };
+$("btnRestartGame").onclick = function(){ toast("正在重启游戏（请确认在安全区/大厅）…"); bridgeSend({cmd:"game.restart"}); };
+$("btnWifiRefresh").onclick = function(){ $("wifiText").textContent = "检测中…"; $("wifiAdvice").textContent = ""; bridgeSend({cmd:"wifi.info"}); };
+$("btnTrace").onclick = function(){ if(this.disabled) return; this.disabled = true; this.textContent = "追踪中…(最多 40 秒)"; $("traceText").textContent = "正在路由追踪到游戏网关…"; $("traceBox").innerHTML = ""; $("traceVerdict").textContent = ""; bridgeSend({cmd:"trace.start"}); };
+$("btnMtu").onclick = function(){ $("mtuVerdict").textContent = "正在探测 MTU…"; bridgeSend({cmd:"mtu.probe"}); };
+$("btnProxyOff").onclick = function(){ bridgeSend({cmd:"proxy.off"}); };
+$("btnLaunch").onclick = function(){ bridgeSend({cmd:"game.launch"}); };
+$("btnBattle").onclick = function(){
+  if(!S.admin){ toast("需要管理员权限（请以管理员身份运行小助手）", "bad"); return; }
+  var b = this; b.disabled = true;
+  toast("正在进入百业战模式：应用系统项 / 整理游戏内存 / 启动帧时间监测…");
+  bridgeSend({cmd:"battle.enter"});
+  setTimeout(function(){ try{ b.disabled = false; }catch(e){} }, 6000);
+};
+$("btnBattleExit").onclick = function(){ toast("正在退出百业战模式并还原…"); bridgeSend({cmd:"battle.exit"}); };
+$("btnBattleGuide").onclick = function(){ S2.pendingGuide = true; bridgeSend({cmd:"battle.status"}); };
+$("chkFrameMon").onchange = function(){ var on = this.checked; bridgeSend({cmd:"framemon.set", on:on}); toast(on ? "已开启战斗帧时间监测（ETW 只读采集）" : "已关闭战斗帧时间监测", "ok"); };
+$("wgLoose").onchange = function(){ bridgeSend({cmd:"mem.cfg", key:"wgLoose", value: parseFloat(this.value) || 3}); };
+$("wgStrong").onchange = function(){ bridgeSend({cmd:"mem.cfg", key:"wgStrong", value: parseFloat(this.value) || 1.5}); };
+$("wgCommit").onchange = function(){ bridgeSend({cmd:"mem.cfg", key:"wgCommit", value: parseFloat(this.value) || 88}); };
+
+/* ---- 停止热键捕获 ---- */
+var hkCapturing = false;
+function vkFromKey(ev){
+  var k = ev.key || "";
+  if(/^F([1-9]|1[0-2])$/.test(k)) return {vk: 111 + parseInt(k.slice(1), 10), name: k};
+  var m = {Home:36, End:35, Insert:45, Delete:46, Pause:19, ScrollLock:145, PageUp:33, PageDown:34};
+  if(m[k] != null) return {vk: m[k], name: k};
+  return null;
+}
+$("btnHkSet").onclick = function(){ hkCapturing = true; this.textContent = "请按新键…(Esc取消)"; };
+document.addEventListener("keydown", function(e){
+  if(!hkCapturing) return;
+  e.preventDefault(); e.stopPropagation();
+  if(e.key === "Escape"){ hkCapturing = false; $("btnHkSet").textContent = "改热键"; return; }
+  var r = vkFromKey(e);
+  if(!r){ toast("这个键不支持：可用 F1~F12 / Home / End / Ins / Del / Pause / PgUp / PgDn（Esc 取消）", "warn"); return; }
+  hkCapturing = false; $("btnHkSet").textContent = "改热键";
+  bridgeSend({cmd:"hotkey.set", vk:r.vk, name:r.name});
+}, true);
+$("btnEnvRefresh").onclick = function(){ $("envRows").innerHTML = '<div class="empty">检测中…</div>'; bridgeSend({cmd:"env.get"}); };
+$("btnPrivToggle").onclick = togglePriv;
+$("btnPrivToggle2").onclick = togglePriv;
+$("btnJitter").onclick = function(){
+  if(!S.game){ toast("提示：游戏未运行，游戏段将无法采样（只测路由器段与公网段）", "warn"); }
+  $("btnJitter").disabled = true; $("btnJitter").textContent = "体检中…";
+  $("jBar").style.width = "0%"; $("jNums").innerHTML = ""; $("jVerdict").textContent = ""; $("jText").textContent = "准备采样…";
+  bridgeSend({cmd:"jitter.start"});
+};
+
+document.addEventListener("click", function(e){
+  var n = e.target.closest(".nav-i"); if(n){ switchTab(n.dataset.tab); return; }
+  var b = e.target.closest("[data-opt]");
+  if(b){
+    if(b.disabled) return;
+    var id = b.dataset.id, act = b.dataset.opt;
+    b.disabled = true; toast(act === "apply" ? "正在应用…" : "正在撤销…");
+    bridgeSend({cmd: act === "apply" ? "opt.apply" : "opt.revert", id: id});
+    return;
+  }
+  var bl = e.target.closest("[data-bulk]");
+  if(bl){
+    var grp = bl.dataset.group, act2 = bl.dataset.bulk;
+    if(act2 === "refresh"){ $("list-" + grp).innerHTML = '<div class="empty">读取中…</div>'; bridgeSend({cmd:"opt.list", group:grp}); return; }
+    if(act2 === "applyAll"){ toast("正在应用全部低风险项…"); bridgeSend({cmd:"opt.applyAll", group:grp}); return; }
+    if(act2 === "revertAll"){ toast("正在回滚…"); bridgeSend({cmd:"opt.revertAll", group:grp}); return; }
+  }
+  var ba = e.target.closest("[data-act]");
+  if(ba){
+    if(ba.disabled) return;
+    bridgeSend({cmd:"action", name:ba.dataset.act});
+    return;
+  }
+  var bd = e.target.closest("[data-dns]");
+  if(bd){
+    if(bd.disabled) return;
+    bd.disabled = true; bd.textContent = "测速中…";
+    toast("正在实测各公共 DNS 的解析耗时…");
+    bridgeSend({cmd:"dns.bench"});
+    return;
+  }
+});
+
+/* ---------------- init ---------------- */
+if(window.chrome && window.chrome.webview){
+  window.chrome.webview.addEventListener("message", function(e){ try{ onMsg(e.data); }catch(err){ console.error(err); } });
+  bridgeSend({cmd:"hello"});
+} else {
+  $("gSub").textContent = "不在 WebView2 环境中运行（请通过 燕云帧率延迟小助手.exe 启动）";
+}
+drawSpark();
+</script>
+</body>
+</html>
