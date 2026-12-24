@@ -344,6 +344,16 @@ while true; do
         echo "" | /sbin/pfctl -a "$ANCHOR" -f - >/dev/null 2>&1
         echo "unblocked" > "$STATE"
         last_active=$(date +%s)
+      elif [ "$kind" = "nice" ] && [ -n "$ip" ]; then
+        /usr/bin/renice -n -10 -p "$ip" >/dev/null 2>&1
+        last_active=$(date +%s)
+        echo "nice $ip" > "$STATE"
+      elif [ "$kind" = "nice0" ] && [ -n "$ip" ]; then
+        /usr/bin/renice -n 0 -p "$ip" >/dev/null 2>&1
+        last_active=$(date +%s)
+        echo "nice0 $ip" > "$STATE"
+      elif [ "$kind" = "keepalive" ]; then
+        last_active=$(date +%s)
       elif [ "$kind" = "stop" ]; then
         echo "" | /sbin/pfctl -a "$ANCHOR" -f - >/dev/null 2>&1
         echo "stopped" > "$STATE"
@@ -405,6 +415,15 @@ func findGameEndpoint() -> (ip: String, port: Int)? {
     return map[best.key]
 }
 
+func findGamePid() -> String {
+    let pg = sh("/usr/bin/pgrep -fil 'yysls|Where Winds Meet|wwm' 2>/dev/null")
+    for line in pg.split(separator: "\n") {
+        let s = String(line).trimmingCharacters(in: .whitespaces)
+        if let first = s.split(separator: " ").first { return String(first) }
+    }
+    return ""
+}
+
 func tcpingAvg(host: String, port: Int, count: Int) -> Double {
     var ok: [Double] = []
     for i in 0..<max(1, count) {
@@ -426,7 +445,46 @@ func netOptimizeState() -> [String: Any] {
         if (s.hasPrefix("HTTPEnable") || s.hasPrefix("HTTPSEnable") || s.hasPrefix("SOCKSEnable")) && s.hasSuffix(": 1") { on = true }
     }
     d["proxy"] = on ? "已启用（建议关掉）" : "未启用"
+    // IPv6
+    let info = sh("/usr/sbin/networksetup -getinfo Wi-Fi 2>/dev/null")
+    var ipv6 = "未知"
+    for line in info.split(separator: "\n") {
+        let s = line.trimmingCharacters(in: .whitespaces)
+        if s.hasPrefix("IPv6:") { ipv6 = s.replacingOccurrences(of: "IPv6:", with: "").trimmingCharacters(in: .whitespaces) }
+    }
+    d["ipv6"] = ipv6
+    // TCP delayed ack
+    let da = sh("/usr/sbin/sysctl -n net.inet.tcp.delayed_ack 2>/dev/null").trimmingCharacters(in: .whitespacesAndNewlines)
+    d["delayedAck"] = da.isEmpty ? "未知" : (da == "0" ? "已关闭 (0)" : "默认 (\(da))")
+    // App Nap
+    let an = sh("/usr/bin/defaults read NSGlobalDomain NSAppSleepDisabled 2>/dev/null").trimmingCharacters(in: .whitespacesAndNewlines)
+    d["appNap"] = an == "1" ? "已关闭 App Nap" : "默认（开启）"
+    // reduce motion / transparency
+    let rm = sh("/usr/bin/defaults read com.apple.universalaccess reduceMotion 2>/dev/null").trimmingCharacters(in: .whitespacesAndNewlines)
+    d["motion"] = rm == "1" ? "已开启（减少动态）" : "默认"
+    // Spotlight
+    let md = sh("/usr/bin/mdutil -s / 2>/dev/null")
+    var spot = "未知"
+    if md.contains("Indexing disabled") || md.contains("Indexing and searching disabled") { spot = "已关闭" }
+    else if md.contains("Indexing enabled") { spot = "已开启" }
+    d["spotlight"] = spot
     return d
+}
+
+func mtuProbe(host: String) -> [String: Any] {
+    func ok(_ s: Int) -> Bool {
+        let out = sh("/sbin/ping -c 1 -W 800 -D -s \(s) \(host) 2>/dev/null")
+        return out.contains("bytes from")
+    }
+    var lo = 1200, hi = 1472, bestOk = 0
+    if ok(hi) { return ["ok": true, "mtu": hi + 28] }
+    for _ in 0..<9 {
+        let mid = (lo + hi) / 2
+        if ok(mid) { bestOk = mid; lo = mid + 1 } else { hi = mid - 1 }
+        if lo > hi { break }
+    }
+    if bestOk == 0 { return ["ok": false, "msg": "探测失败（目标可能禁 ping 或路径限制）"] }
+    return ["ok": true, "mtu": bestOk + 28]
 }
 
 // ---------------- 浮层（悬浮延迟窗） ----------------
@@ -473,6 +531,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
     var relayRunning = false
     var relayStop = false
     var relayThread: Thread?
+    var pinIp = UserDefaults.standard.string(forKey: "yy_pin_ip") ?? ""
+    var pinPort = UserDefaults.standard.integer(forKey: "yy_pin_port")
+    var pinMs = UserDefaults.standard.double(forKey: "yy_pin_ms")
+    var guardEnabled = false
+    var guardTimer: Timer?
+    var guardLastAction = Date.distantPast
+    var prioEnabled = false
+    var prioTimer: Timer?
+    var lastNice = ""
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.regular)
@@ -606,12 +673,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
         case "relayStart":
             let bs = body["blockSec"] as? Int ?? 4
             let gs = body["gapSec"] as? Int ?? 12
-            let rd = body["rounds"] as? Int ?? 1
-            var sm = 0.0
-            if let v = body["stopMs"] as? Double { sm = v } else if let v = body["stopMs"] as? Int { sm = Double(v) }
+            let rd = body["rounds"] as? Int ?? 0
+            let aw = body["autoWindow"] as? Int ?? 20
+            var am = 0.0
+            if let v = body["autoMargin"] as? Double { am = v } else if let v = body["autoMargin"] as? Int { am = Double(v) }
+            let ap = body["autoPin"] as? Bool ?? true
             let mh = body["host"] as? String ?? ""
             let mp = body["port"] as? Int ?? 0
-            beginRelay(blockSec: bs, gapSec: gs, rounds: rd, stopMs: sm, manualHost: mh, manualPort: mp)
+            beginRelay(blockSec: bs, gapSec: gs, rounds: rd, autoWindow: aw, autoMargin: am, autoPin: ap, manualHost: mh, manualPort: mp)
             send(cb, jsonStr(["ok": true]))
         case "relayStop":
             relayStop = true
@@ -628,6 +697,64 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
             adminShell("/usr/sbin/networksetup -setwebproxystate Wi-Fi off 2>&1; /usr/sbin/networksetup -setsecurewebproxystate Wi-Fi off 2>&1; /usr/sbin/networksetup -setsocksfirewallproxystate Wi-Fi off 2>&1; echo ok") { ok, out in self.send(cb, jsonStr(["ok": ok, "msg": out])) }
         case "netState":
             send(cb, jsonStr(netOptimizeState()))
+        case "ipv6":
+            let on = body["on"] as? Bool ?? true
+            let cmd = on ? "/usr/sbin/networksetup -setv6automatic Wi-Fi 2>&1; echo ok" : "/usr/sbin/networksetup -setv6off Wi-Fi 2>&1; echo ok"
+            adminShell(cmd) { ok, out in self.send(cb, jsonStr(["ok": ok, "msg": out])) }
+        case "delayedAck":
+            let on = body["on"] as? Bool ?? true
+            adminShell("/usr/sbin/sysctl -w net.inet.tcp.delayed_ack=\(on ? "3" : "0") >/dev/null 2>&1; echo ok") { ok, out in self.send(cb, jsonStr(["ok": ok, "msg": out])) }
+        case "appNap":
+            let off = body["off"] as? Bool ?? true
+            _ = sh(off ? "/usr/bin/defaults write NSGlobalDomain NSAppSleepDisabled -bool true" : "/usr/bin/defaults delete NSGlobalDomain NSAppSleepDisabled 2>/dev/null")
+            send(cb, jsonStr(["ok": true]))
+        case "reduceMotion":
+            let on = body["on"] as? Bool ?? true
+            _ = sh(on ? "/usr/bin/defaults write com.apple.universalaccess reduceMotion -bool true; /usr/bin/defaults write com.apple.universalaccess reduceTransparency -bool true" : "/usr/bin/defaults write com.apple.universalaccess reduceMotion -bool false; /usr/bin/defaults write com.apple.universalaccess reduceTransparency -bool false")
+            send(cb, jsonStr(["ok": true]))
+        case "spotlight":
+            let off = body["off"] as? Bool ?? true
+            adminShell(off ? "/usr/bin/mdutil -a -i off 2>&1; echo ok" : "/usr/bin/mdutil -a -i on 2>&1; echo ok") { ok, out in self.send(cb, jsonStr(["ok": ok, "msg": out])) }
+        case "pinCurrent":
+            if let e = findGameEndpoint() {
+                let ms = tcpingAvg(host: e.ip, port: e.port, count: 4)
+                pinIp = e.ip; pinPort = e.port; pinMs = ms
+                UserDefaults.standard.set(e.ip, forKey: "yy_pin_ip")
+                UserDefaults.standard.set(e.port, forKey: "yy_pin_port")
+                UserDefaults.standard.set(ms, forKey: "yy_pin_ms")
+                send(cb, jsonStr(["ok": true, "ip": e.ip, "port": e.port, "ms": ms]))
+            } else { send(cb, jsonStr(["ok": false])) }
+        case "pinClear":
+            pinIp = ""; pinPort = 0; pinMs = -1
+            UserDefaults.standard.removeObject(forKey: "yy_pin_ip")
+            UserDefaults.standard.removeObject(forKey: "yy_pin_port")
+            UserDefaults.standard.removeObject(forKey: "yy_pin_ms")
+            send(cb, jsonStr(["ok": true]))
+        case "pinState":
+            send(cb, jsonStr(["ip": pinIp, "port": pinPort, "ms": pinMs, "guard": guardEnabled]))
+        case "guardSet":
+            let on = body["on"] as? Bool ?? false
+            setGuard(on)
+            send(cb, jsonStr(["ok": true, "on": guardEnabled]))
+        case "prioSet":
+            let on = body["on"] as? Bool ?? false
+            setPrio(on)
+            send(cb, jsonStr(["ok": true, "on": prioEnabled]))
+        case "gamePid":
+            send(cb, jsonStr(["pid": findGamePid()]))
+        case "trace":
+            let h = body["host"] as? String ?? ""
+            if h.isEmpty { send(cb, jsonStr(["ok": false, "msg": "没有目标 IP"])) }
+            else { adminShell("/usr/sbin/traceroute -n -q 1 -w 1 -m 18 \(h) 2>&1") { ok, out in self.send(cb, jsonStr(["ok": ok, "text": out])) } }
+        case "mtuProbe":
+            let h = body["host"] as? String ?? ""
+            if h.isEmpty { send(cb, jsonStr(["ok": false, "msg": "没有目标 IP"])) }
+            else {
+                DispatchQueue.global().async {
+                    let r = mtuProbe(host: h)
+                    DispatchQueue.main.async { self.send(cb, jsonStr(r)) }
+                }
+            }
         default:
             break
         }
@@ -641,7 +768,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
         }
     }
 
-    func beginRelay(blockSec: Int, gapSec: Int, rounds: Int, stopMs: Double, manualHost: String, manualPort: Int) {
+    func beginRelay(blockSec: Int, gapSec: Int, rounds: Int, autoWindow: Int, autoMargin: Double, autoPin: Bool, manualHost: String, manualPort: Int) {
         if relayRunning { emitRelay(["type": "log", "msg": "已经在刷线中"]); return }
         let mh = manualHost.trimmingCharacters(in: .whitespaces)
         if mh.isEmpty && findGameEndpoint() == nil {
@@ -660,18 +787,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
             }
             self.relayStop = false
             self.relayRunning = true
-            let th = Thread { self.relayLoop(blockSec: blockSec, gapSec: gapSec, rounds: rounds, stopMs: stopMs, manualHost: mh, manualPort: manualPort) }
+            let th = Thread { self.relayLoop(blockSec: blockSec, gapSec: gapSec, rounds: rounds, autoWindow: autoWindow, autoMargin: autoMargin, autoPin: autoPin, manualHost: mh, manualPort: manualPort) }
             th.start()
             self.relayThread = th
         }
     }
 
-    func relayLoop(blockSec: Int, gapSec: Int, rounds: Int, stopMs: Double, manualHost: String, manualPort: Int) {
+    func relayLoop(blockSec: Int, gapSec: Int, rounds: Int, autoWindow: Int, autoMargin: Double, autoPin: Bool, manualHost: String, manualPort: Int) {
         var n = 0
-        var best = -1.0
+        var hist: [Double] = []
         while !relayStop {
             if rounds > 0 && n >= rounds { break }
             n += 1
+            writeRelayCmd("keepalive")
             var ep: (ip: String, port: Int)? = nil
             if !manualHost.isEmpty { ep = (manualHost, manualPort > 0 ? manualPort : 21308) } else { ep = findGameEndpoint() }
             guard let first = ep else {
@@ -695,16 +823,118 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
             let nport = ep2?.port ?? first.port
             let after = tcpingAvg(host: nip, port: nport, count: 4)
             let changed = (ep2 != nil && ep2!.ip != first.ip)
-            if after > 0 && (best < 0 || after < best) { best = after }
-            emitRelay(["type": "result", "round": n, "ip": nip, "port": nport, "after": after, "best": best, "changed": changed])
-            if stopMs > 0 && after > 0 && after <= stopMs {
-                emitRelay(["type": "log", "msg": "达到达标延迟 \(after) ms ≤ \(Int(stopMs)) ms，自动停止"])
+            var best = -1.0
+            var minPrev = -1.0
+            if !hist.isEmpty {
+                let w = autoWindow > 0 ? autoWindow : hist.count
+                let slice = hist.suffix(w)
+                if !slice.isEmpty { minPrev = slice.min() ?? -1 }
+            }
+            if after > 0 {
+                hist.append(after)
+                if hist.count > 1 { best = hist.min() ?? -1 }
+            }
+            emitRelay(["type": "result", "round": n, "ip": nip, "port": nport, "after": after, "best": best, "changed": changed, "minPrev": minPrev])
+            if autoWindow > 0 && after > 0 && minPrev > 0 && after <= minPrev - autoMargin {
+                emitRelay(["type": "log", "msg": "达到前 \(autoWindow) 轮最低：\(after) ms（前 \(autoWindow) 轮最低 \(minPrev) ms，达标幅度 \(autoMargin) ms）→ 自动停止"])
+                if autoPin {
+                    self.pinIp = nip; self.pinPort = nport; self.pinMs = after
+                    UserDefaults.standard.set(nip, forKey: "yy_pin_ip")
+                    UserDefaults.standard.set(nport, forKey: "yy_pin_port")
+                    UserDefaults.standard.set(after, forKey: "yy_pin_ms")
+                    emitRelay(["type": "pin", "ip": nip, "port": nport, "ms": after])
+                }
                 break
             }
         }
         writeRelayCmd("stop")
         relayRunning = false
         emitRelay(["type": "done"])
+    }
+
+    // ---------- 固定节点守护 / 游戏优先级守护 ----------
+    func setGuard(_ on: Bool) {
+        if on {
+            if pinIp.isEmpty { emitRelay(["type": "log", "msg": "还没锁定线路：请先点「锁定当前线路」"]); return }
+            ensureRelayFiles()
+            emitRelay(["type": "log", "msg": "正在启动固定节点守护（需要一次开机密码）…"])
+            let cmd = "nohup /bin/bash '\(kRelayHelperPath)' >/dev/null 2>&1 & echo started"
+            adminShell(cmd) { ok, _ in
+                if !ok {
+                    self.emitRelay(["type": "log", "msg": "未获得管理员授权，固定节点守护未开启"])
+                    self.guardEnabled = false
+                    self.emitRelay(["type": "guard", "on": false])
+                    return
+                }
+                self.guardEnabled = true
+                self.guardLastAction = Date.distantPast
+                self.guardTimer?.invalidate()
+                self.guardTimer = Timer.scheduledTimer(withTimeInterval: 5.0, repeats: true) { [weak self] _ in self?.guardTick() }
+                self.emitRelay(["type": "log", "msg": "固定节点守护已开启：每 5 秒检查一次线路，不是固定节点就拦截 4 秒让它切回（冷却 60 秒；对局中也会切，打对局请先关掉）"])
+                self.emitRelay(["type": "guard", "on": true])
+            }
+        } else {
+            guardEnabled = false
+            guardTimer?.invalidate()
+            guardTimer = nil
+            emitRelay(["type": "log", "msg": "固定节点守护已关闭"])
+            emitRelay(["type": "guard", "on": false])
+            if !prioEnabled && !relayRunning { writeRelayCmd("stop") }
+        }
+    }
+
+    func guardTick() {
+        if !guardEnabled || pinIp.isEmpty || relayRunning { return }
+        writeRelayCmd("keepalive")
+        guard let ep = findGameEndpoint() else { return }
+        if ep.ip == pinIp { return }
+        let now = Date()
+        if now.timeIntervalSince(guardLastAction) < 60 { return }
+        guardLastAction = now
+        emitRelay(["type": "log", "msg": "固定节点守护：发现线路变成 \(ep.ip):\(ep.port)（固定的是 \(pinIp):\(pinPort)），拦截 4 秒让它切回…"])
+        writeRelayCmd("block \(ep.ip)")
+        DispatchQueue.global().asyncAfter(deadline: .now() + 4) { writeRelayCmd("unblock") }
+    }
+
+    func setPrio(_ on: Bool) {
+        if on {
+            ensureRelayFiles()
+            emitRelay(["type": "log", "msg": "正在启动游戏优先级守护（需要一次开机密码）…"])
+            let cmd = "nohup /bin/bash '\(kRelayHelperPath)' >/dev/null 2>&1 & echo started"
+            adminShell(cmd) { ok, _ in
+                if !ok {
+                    self.emitRelay(["type": "log", "msg": "未获得管理员授权，优先级守护未开启"])
+                    self.prioEnabled = false
+                    return
+                }
+                self.prioEnabled = true
+                self.lastNice = ""
+                self.prioTimer?.invalidate()
+                self.prioTimer = Timer.scheduledTimer(withTimeInterval: 5.0, repeats: true) { [weak self] _ in self?.prioTick() }
+                self.prioTick()
+                self.emitRelay(["type": "log", "msg": "游戏优先级守护已开启：游戏运行时自动把 yysls 进程 nice 调到 -10"])
+            }
+        } else {
+            prioEnabled = false
+            prioTimer?.invalidate()
+            prioTimer = nil
+            let pid = findGamePid()
+            if !pid.isEmpty { writeRelayCmd("nice0 \(pid)") }
+            emitRelay(["type": "log", "msg": "游戏优先级守护已关闭，游戏进程优先级已恢复"])
+            if !guardEnabled && !relayRunning { writeRelayCmd("stop") }
+        }
+    }
+
+    func prioTick() {
+        if !prioEnabled || relayRunning { return }
+        writeRelayCmd("keepalive")
+        let pid = findGamePid()
+        if pid.isEmpty { return }
+        let cmd = "nice \(pid)"
+        if cmd == lastNice { return }
+        lastNice = cmd
+        writeRelayCmd(cmd)
+        emitRelay(["type": "log", "msg": "已把游戏进程（PID \(pid)）优先级调到 -10"])
     }
 
     func send(_ cb: String, _ json: String) {
