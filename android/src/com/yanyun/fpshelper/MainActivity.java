@@ -28,6 +28,8 @@ public class MainActivity extends Activity {
     static final int REQ_VPN = 12;
     int[] pendingRelay;
     String pendingPkg = "";
+    String pendingHost = "223.5.5.5";
+    int pendingPort = 443;
 
     @SuppressLint("SetJavaScriptEnabled")
     @Override
@@ -87,8 +89,10 @@ public class MainActivity extends Activity {
             i.putExtra("gapSec", pendingRelay[1]);
             i.putExtra("rounds", pendingRelay[2]);
             i.putExtra("pkg", pendingPkg == null ? "" : pendingPkg);
+            i.putExtra("host", pendingHost == null ? "223.5.5.5" : pendingHost);
+            i.putExtra("port", pendingPort);
             startService(i);
-            toast("已开始断线换线（可切到游戏，状态栏有通知）");
+            toast("已开始断线换线：右上角悬浮窗显示延迟，点「完成」停止");
         } catch (Exception e) {
             toast("启动服务失败：" + e.getMessage());
         }
@@ -247,12 +251,19 @@ public class MainActivity extends Activity {
         }
 
         @JavascriptInterface
-        public void relayStart(final int blockSec, final int gapSec, final int rounds, final String pkg) {
+        public void relayStart(final int blockSec, final int gapSec, final int rounds, final String pkg, final String host, final int port) {
             runOnUiThread(new Runnable() {
                 public void run() {
                     try {
+                        if (Build.VERSION.SDK_INT >= 23 && !Settings.canDrawOverlays(MainActivity.this)) {
+                            toast("请先打开「显示在其他应用上层」（用于悬浮窗），再回来点开始");
+                            try { startActivity(new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + getPackageName()))); } catch (Exception e) { }
+                            return;
+                        }
                         pendingRelay = new int[] { blockSec, gapSec, rounds };
                         pendingPkg = pkg == null ? "" : pkg.trim();
+                        pendingHost = (host == null || host.trim().length() == 0) ? "223.5.5.5" : host.trim();
+                        pendingPort = (port > 0 && port < 65536) ? port : 443;
                         Intent prep = VpnService.prepare(MainActivity.this);
                         if (prep != null) {
                             toast("请在系统弹窗里点「确定 / 允许」开启 VPN");
