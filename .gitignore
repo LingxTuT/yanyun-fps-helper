@@ -1,4 +1,4 @@
-# 构建产物 / 本地临时文件
+﻿# 构建产物 / 本地临时文件
 dist/
 *.exe
 *.dll
@@ -7,3 +7,6 @@ dist/
 *.zip
 __pycache__/
 .vs/
+# Android 构建中间产物 / 签名
+android/build/
+android/yanyun-release.jks
