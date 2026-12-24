@@ -6,9 +6,25 @@
 
 ## 下载
 
-- 去本仓库的 **Releases** 下载最新版：`燕云帧率延迟小助手-v1.0-win-x64.zip`
+### Windows（完整版，推荐）
+- 去本仓库的 **Releases** 下载：`yanyun-fps-helper-v1.0-win-x64.zip`
 - 解压后运行 `燕云帧率延迟小助手.exe`（需要管理员权限），界面基于 WebView2
-- 也可以直接下载源码 zip 看代码 / 自己编译
+- 也可以下载 `yanyun-fps-helper-v1.0-source.zip` 看源码 / 自己编译
+
+### macOS（Apple Silicon / macOS 13+，通用二进制）
+- Release 附件：`yanyun-fps-helper-mac-v1.0.zip`（解压得到 `燕云帧率延迟小助手.app`）
+- **傻瓜一键命令**（在「终端」里粘贴回车即可，自动下载 + 解除隔离 + 装到「应用程序」+ 打开）：
+  ```bash
+  curl -L -o /tmp/yy-mac.zip https://github.com/LingxTuT/yanyun-fps-helper/releases/download/v1.0/yanyun-fps-helper-mac-v1.0.zip && rm -rf /tmp/yy-mac && mkdir -p /tmp/yy-mac && unzip -oq /tmp/yy-mac.zip -d /tmp/yy-mac && xattr -dr com.apple.quarantine /tmp/yy-mac && rm -rf /Applications/燕云帧率延迟小助手.app && cp -R /tmp/yy-mac/*.app /Applications/ && open /Applications/燕云帧率延迟小助手.app
+  ```
+- 手动：下载 zip → 解压 → `.app` 拖进「应用程序」→ 第一次右键 → 打开 → 打开（被拦就去 系统设置 → 隐私与安全性 → 仍要打开）
+- Mac 原生版功能：TCP 延迟测试 / 延迟悬浮窗（全屏也显示）/ DNS 测速 + 一键写系统 DNS / Wi-Fi 体检 / 公网 IP 打码 / 设备信息 / **Metal HUD 帧率显示开关** / 电源与低电量检查 / 快捷系统设置 / 导出报告
+- Mac 版不做：防火墙断线刷线（macOS 无等价接口）、NVIDIA 驱动设置、ETW 帧时间（用 Metal HUD 替代）
+
+### Android（APK，自签名）
+- Release 附件：`yanyun-fps-helper-android-v1.0.apk`（45 KB，Android 7.0+），允许「未知来源」安装
+- 功能：TCP 延迟测试 / 延迟悬浮窗 / DNS 测速 / Wi-Fi & 网络体检 / 公网 IP 打码 / 设备信息 / 快捷系统设置 / 导出报告
+- Android 不做：断线刷线、帧时间监测（无 root 读不到其它 App 帧事件）、修改游戏画质、自动点击/宏
 
 ## 运行要求
 
