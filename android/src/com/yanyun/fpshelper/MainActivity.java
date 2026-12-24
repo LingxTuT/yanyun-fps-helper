@@ -4,8 +4,10 @@ import android.Manifest;
 import android.annotation.SuppressLint;
 import android.app.Activity;
 import android.content.Intent;
+import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageManager;
 import android.net.Uri;
+import android.net.VpnService;
 import android.os.Build;
 import android.os.Bundle;
 import android.provider.Settings;
@@ -16,9 +18,16 @@ import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.Toast;
 
+import org.json.JSONObject;
+
+import java.util.List;
+
 public class MainActivity extends Activity {
     WebView web;
     static final int REQ_LOC = 11;
+    static final int REQ_VPN = 12;
+    int[] pendingRelay;
+    String pendingPkg = "";
 
     @SuppressLint("SetJavaScriptEnabled")
     @Override
@@ -59,6 +68,30 @@ public class MainActivity extends Activity {
     public void onRequestPermissionsResult(int req, String[] perms, int[] results) {
         super.onRequestPermissionsResult(req, perms, results);
         post("perm", new Bridge().permState());
+    }
+
+    @Override
+    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == REQ_VPN) {
+            if (resultCode == RESULT_OK && pendingRelay != null) startRelayService();
+            else toast("已取消 VPN 授权，未开始断线换线");
+        }
+    }
+
+    void startRelayService() {
+        try {
+            Intent i = new Intent(MainActivity.this, RelayVpnService.class);
+            i.setAction("start");
+            i.putExtra("blockSec", pendingRelay[0]);
+            i.putExtra("gapSec", pendingRelay[1]);
+            i.putExtra("rounds", pendingRelay[2]);
+            i.putExtra("pkg", pendingPkg == null ? "" : pendingPkg);
+            startService(i);
+            toast("已开始断线换线（可切到游戏，状态栏有通知）");
+        } catch (Exception e) {
+            toast("启动服务失败：" + e.getMessage());
+        }
     }
 
     class Bridge {
@@ -190,6 +223,72 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public void stopOverlay() {
             try { stopService(new Intent(MainActivity.this, OverlayService.class)); } catch (Exception e) { }
+        }
+
+        // ---------- 断线换线（VpnService） ----------
+        @JavascriptInterface
+        public String gamePackage() {
+            StringBuilder sb = new StringBuilder();
+            try {
+                PackageManager pm = getPackageManager();
+                List<ApplicationInfo> apps = pm.getInstalledApplications(0);
+                for (ApplicationInfo ai : apps) {
+                    String label = "";
+                    try { label = String.valueOf(pm.getApplicationLabel(ai)); } catch (Exception e) { }
+                    String pn = ai.packageName;
+                    String low = pn.toLowerCase();
+                    if (label.contains("燕云") || low.contains("yysls") || low.contains("wwm") || low.contains("wherewinds")) {
+                        if (sb.length() > 0) sb.append("\n");
+                        sb.append(pn).append("|").append(label);
+                    }
+                }
+            } catch (Exception e) { }
+            return sb.toString();
+        }
+
+        @JavascriptInterface
+        public void relayStart(final int blockSec, final int gapSec, final int rounds, final String pkg) {
+            runOnUiThread(new Runnable() {
+                public void run() {
+                    try {
+                        pendingRelay = new int[] { blockSec, gapSec, rounds };
+                        pendingPkg = pkg == null ? "" : pkg.trim();
+                        Intent prep = VpnService.prepare(MainActivity.this);
+                        if (prep != null) {
+                            toast("请在系统弹窗里点「确定 / 允许」开启 VPN");
+                            startActivityForResult(prep, REQ_VPN);
+                        } else {
+                            startRelayService();
+                        }
+                    } catch (Exception e) {
+                        toast("启动失败：" + e.getMessage());
+                    }
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public void relayStop() {
+            try {
+                Intent i = new Intent(MainActivity.this, RelayVpnService.class);
+                i.setAction("stop");
+                startService(i);
+            } catch (Exception e) { }
+        }
+
+        @JavascriptInterface
+        public String relayState() {
+            try {
+                JSONObject o = new JSONObject();
+                o.put("active", RelayVpnService.active);
+                o.put("phase", RelayVpnService.phase);
+                o.put("round", RelayVpnService.round);
+                o.put("total", RelayVpnService.roundsTotal);
+                o.put("msg", RelayVpnService.lastMsg);
+                return o.toString();
+            } catch (Exception e) {
+                return "{}";
+            }
         }
     }
 }
