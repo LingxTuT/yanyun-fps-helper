@@ -113,6 +113,7 @@ canvas{width:100%;height:60px;display:block;margin-top:8px;}
     <h3>断线换线（VpnService）<span class="tag" style="color:#ffc778;border-color:rgba(255,180,84,.45)">中风险 · 自选</span></h3>
     <div class="muted">原理：用安卓系统自带的 VPN 接口把「燕云」的流量接管并丢掉 N 秒 → 游戏掉线；放开 → 游戏自动重连（换一条线）。等价于 Windows 版「断线刷网关线路」的简化版：只在手机本地短暂丢包，<b>不转发任何数据、不改游戏文件、不注入、不读内存、不发协议包</b>。</div>
     <div class="muted" style="margin-top:6px;color:#9fdcff">▶ 开始后屏幕右上角会弹出<b>悬浮小窗</b>（置顶、可拖动）：显示<b>当前延迟</b> + 「<b>继续刷线</b>」「<b>完成</b>」两个按钮；点「<b>完成</b>」停止刷线并<b>自动关闭小窗</b>。当前延迟测的是上面「测延迟」那栏填的目标 IP:端口（想要游戏内延迟可改成游戏服务器 IP）。</div>
+    <div class="muted" style="margin-top:6px;color:#ffd19a">⚠ <b>刷了没反应？看这 4 条：</b>① <b>延迟显示目标</b>：默认是 223.5.5.5（测到阿里的），不是游戏服务器 → 刷前刷后当然一样。想看出变化，把上面「测延迟」里的目标改成<b>游戏服务器 IP:端口</b>（如 42.186.150.29:21308）；② <b>断线秒数</b>：默认 8 秒，如果游戏 4~5 秒内自己重连回来了就不会换线，可试 10~20 秒（要超过游戏心跳超时才会真的掉线）；③ <b>手游网关可能粘滞</b>：断线重连后服务器可能还是分配同一个网关（PC 是随机挑网关池，手游很多按会话/账号分配），那就确实不会变；④ 确认「仅拦截的包名」没填错（填了不存在的包名会被忽略→变成全部应用；看下面状态里的“拦截范围”）。</div>
     <div class="risk" style="margin-top:10px;border-color:rgba(255,180,84,.4);background:rgba(255,180,84,.06);color:#e6c38f">
       <b>⚠ 风险与限制（请你自己决定用不用）：</b><br>
       ① 会<strong>主动断开游戏连接</strong>，副本 / 战斗 / 交易中可能掉线或损失，请在大厅或安全区使用；<br>
@@ -123,7 +124,7 @@ canvas{width:100%;height:60px;display:block;margin-top:8px;}
     </div>
     <div class="row">
       <label class="f" style="flex:1;min-width:170px">仅拦截的包名（留空=全部应用）<input id="relayPkg" type="text" placeholder="点下面自动识别" spellcheck="false"></label>
-      <label class="f" style="width:74px">断线秒<input id="relayBlock" type="number" value="4"></label>
+      <label class="f" style="width:74px">断线秒<input id="relayBlock" type="number" value="8" max="60"></label>
       <label class="f" style="width:74px">重连等待<input id="relayGap" type="number" value="12"></label>
       <label class="f" style="width:84px">轮数(0=∞)<input id="relayRounds" type="number" value="1"></label>
     </div>
@@ -239,7 +240,7 @@ canvas{width:100%;height:60px;display:block;margin-top:8px;}
   <div class="card">
     <h3>关于</h3>
     <div class="muted">
-      燕云帧率延迟小助手（Android 版）v1.2 · 纯本地运行，无广告，不上传任何数据。<br>
+      燕云帧率延迟小助手（Android 版）v1.3 · 纯本地运行，无广告，不上传任何数据。<br>
       与网易 / 《燕云十六声》官方无关，仅供学习交流与个人使用。<br>
       PC 版（自动刷线、百业战模式、NVIDIA 驱动设置、ETW 帧时间监测等）见 Windows 版。
     </div>
@@ -350,7 +351,7 @@ $("btnRelayStart").onclick = function(){
   if(!B) return;
   if(!$("chkRelayRisk").checked){ toast("请先勾选「我已知晓风险」", "warn"); return; }
   var pkg = ($("relayPkg").value || "").trim();
-  var bs = Math.max(1, Math.min(30, parseInt($("relayBlock").value, 10) || 4));
+  var bs = Math.max(1, Math.min(60, parseInt($("relayBlock").value, 10) || 8));
   var gs = Math.max(1, Math.min(120, parseInt($("relayGap").value, 10) || 12));
   var rd = parseInt($("relayRounds").value, 10); if(isNaN(rd) || rd < 0) rd = 1;
   B.relayStart(bs, gs, rd, pkg, ($("host").value || "223.5.5.5").trim(), parseInt($("port").value, 10) || 443);
@@ -364,7 +365,7 @@ setInterval(function(){
     var el = $("relayState"); if(!el) return;
     if(!st.active){ el.textContent = "状态：空闲" + (st.msg ? "（上次：" + st.msg + "）" : ""); return; }
     var ph = st.phase === 1 ? ("断线中（第 " + st.round + (st.total > 0 ? "/" + st.total : "") + " 轮）") : (st.phase === 2 ? ("等待游戏重连…（第 " + st.round + (st.total > 0 ? "/" + st.total : "") + " 轮）") : (st.phase === 3 ? "已完成，等你在悬浮窗点「继续刷线」或「完成」" : "运行中"));
-    el.textContent = "状态：" + ph;
+    el.textContent = "状态：" + ph + " · 拦截范围：" + (st.pkg ? st.pkg : "全部应用");
   }catch(e){}
 }, 800);
 
