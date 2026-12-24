@@ -242,10 +242,10 @@ func netInfo() -> [String: Any] {
     var ifname = "en0"
     let cw = CWWiFiClient.shared()
     if let iface = cw.interface() {
-        if let nm = iface.interfaceName() { ifname = nm }
+        if let nm = iface.interfaceName { ifname = nm }
         if let s = iface.ssid() { ssid = s }
         rssi = iface.rssiValue()
-        if let r: Double = iface.transmitRate() { rate = r }
+        rate = iface.transmitRate()
         if let ch = iface.wlanChannel() {
             channel = ch.channelNumber
             switch ch.channelBand {
