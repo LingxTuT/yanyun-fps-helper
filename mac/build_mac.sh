@@ -5,7 +5,7 @@ cd "$(dirname "$0")"
 
 APP="燕云帧率延迟小助手"
 EXE="YYHelper"
-VER="1.0"
+VER="1.1"
 BUILD="build"
 
 rm -rf "$BUILD" dist
